@@ -41,6 +41,11 @@ Themes, consoles, layer search, editing commands and bindkeys for KLayout 0.30.1
   wildcards and see the match count. **Esc** or **×** clears the search;
   **/** from the layer list focuses the search bar and **Enter** returns to
   Layers. Filtering does not change visibility in the drawing.
+- **Layer presets**, a bar under the layer list (like the search bar above it): save the
+  current layer list under a name and apply it again later. A preset keeps
+  which layers are on, their order, groups, colors and styles (every layer
+  tab). Presets are kept per technology; layers of the layout missing from a
+  preset are added at the end, and applying one is a single Undo step.
 - **Search bar**, in the menu bar right after Help (**Ctrl+Shift+P** focuses
   it): type part of any command or setting, words in any order (`save as`,
   `flatten`, `boxify`, `background`, `grid`, `gds2`…).
@@ -92,6 +97,17 @@ Filter by name or layer/datatype using the search bar above Layers.
 <p align="center">
   <img src="images/search_layer_bar.png" alt="Layer search filtering by nw and displaying the match count">
 </p>
+
+### Layer presets
+
+The **Layer presets ▾** bar under the layer list lists the presets of the
+current technology; choosing one applies it and the bar shows its name. **Save Current Layers As…** asks
+for a name (an existing name asks before replacing it). The two square buttons
+at the right, with monochrome icons in the theme's colors, delete the selected
+preset after asking (trash) and open the folder with the `.lyp` files
+(folder), stored under
+`pocket-layer-presets/<technology>` in KLayout's data folder. They are normal
+layer properties files, so **File → Load Layer Properties** also reads them.
 
 ## Console and editing
 

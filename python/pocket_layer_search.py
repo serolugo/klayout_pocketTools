@@ -2,6 +2,8 @@
 
 import pya
 
+import pocket_layer_presets
+
 
 def qt_value(obj, name):
     value = getattr(obj, name)
@@ -63,7 +65,11 @@ class LayerSearch(pya.QObject):
         self.counter.setStyleSheet("font-size:11px; color:palette(text);")
         layout.addWidget(self.counter)
         self.bar.setStyleSheet("QFrame#PocketLayerSearch { background:palette(base); border-bottom:1px solid palette(mid); }")
-        qt_value(panel, "layout").insertWidget(0, self.bar)
+        panel_layout = qt_value(panel, "layout")
+        panel_layout.insertWidget(0, self.bar)
+        # Presets bar right under the layer list, styled like the search bar.
+        self.presets_bar = pocket_layer_presets.PresetBar(panel, view)
+        panel_layout.insertWidget(self.below_tree(panel_layout), self.presets_bar.bar)
         self.native_frame.hide()
 
         self.debounce = pya.QTimer(self.bar)
@@ -89,6 +95,18 @@ class LayerSearch(pya.QObject):
         self.model_callbacks.append((self.model.dataChanged, self.defer_count))
         self.entry.setText(self.original_text)
         self.apply()
+
+    def below_tree(self, panel_layout):
+        """Layout index right after the widget that holds the layer tree."""
+        holder = self.tree
+        while holder is not None:
+            index = panel_layout.indexOf(holder)
+            if index >= 0:
+                return index + 1
+            holder = qt_value(holder, "parent")
+            if holder is self.panel:
+                break
+        return qt_value(panel_layout, "count")
 
     def schedule(self, *args):
         if not self.disposed:
@@ -209,6 +227,7 @@ class LayerSearch(pya.QObject):
         self.bar.setObjectName("PocketLayerSearchDisposed")
         self.bar.hide()
         self.bar.deleteLater()
+        self.presets_bar.dispose()
         self.deleteLater()
 
 
