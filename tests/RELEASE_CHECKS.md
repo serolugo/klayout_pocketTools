@@ -60,6 +60,11 @@ temporal. No modifica la configuración de la instancia principal.
   normal; `restart` guarda la posición real y la vuelve a aplicar (normal y luego
   maximizada). Probado con `restart` + `y` escritos en la consola: la ventana
   nueva sale maximizada y con el diseño.
+- Buscador de Setup: queda justo a la derecha de Help y sobrevive a una
+  reconstrucción del menú. Indexa más de 100 opciones del diálogo Setup oculto,
+  sin abrirlo. Elegir "Background color" abre Setup en Display › Background y
+  resalta la opción; el campo queda vacío. Probado también a mano: lista de
+  resultados, clic y Enter con la primera coincidencia.
 - Versión de Pocket Console y `grain.xml` coinciden: 1.0.
 - Regresión del gestor: pruebas existentes; hashes SHA-256 de
   `pocket_pdk.py`, `pocket_sky130.py` y `pocket_pdk_remove.py` sin cambios.

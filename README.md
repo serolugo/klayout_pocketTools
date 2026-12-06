@@ -26,6 +26,10 @@ Themes, consoles, layer search, editing commands and bindkeys for KLayout 0.30.1
   wildcards and see the match count. **Esc** or **×** clears the search;
   **/** from the layer list focuses the search bar and **Enter** returns to
   Layers. Filtering does not change visibility in the drawing.
+- **Setup search**, in the menu bar right after Help: type part of an option or
+  page name from **File → Setup** (`background`, `grid`, `snap`…). Pick a result
+  or press **Enter** for the first match: Setup opens on that page and the
+  option is highlighted for a moment. **Esc** clears the box.
 
 <details>
 <summary>Show the theme and console menus</summary>

@@ -532,6 +532,51 @@ class ReleaseChecks(unittest.TestCase):
             console.timer.stop()
             console.dock.hide()
 
+    def test_setup_search_index_placement_and_open(self):
+        import pocket_setup_search as search
+        runpy.run_path(str(ROOT / "pymacros/pocket_setup.py"))
+        box = pya._pocket_setup_search
+        dialog = search.setup_dialog()
+        try:
+            mw.show()
+            app.process_events()
+            box.place()
+            # Right after Help in the menu bar, and it survives a menu rebuild.
+            help_right = edit.value(box.menubar.actionGeometry(box.help_action()), "right")
+            self.assertGreater(box.edit.x, help_right)
+            self.assertFalse(box.edit.hidden)
+            action = pya.Action()
+            action.title = "probe"
+            mw.menu().insert_item("help_menu.end", "pocket_probe", action)
+            mw.menu().delete_item("help_menu.pocket_probe")
+            app.process_events()
+            self.assertFalse(box.edit.hidden)
+            entries = box.refresh_index()
+            self.assertGreater(len(entries), 100)
+            self.assertIn("Grid  —  Application", [entry.display for entry in entries])
+            found = box.matches("background color")
+            target = next(entry for entry in found if entry.page == "Background" and entry.widget)
+            self.assertEqual(box.matches("zzzz-no-option"), [])
+            # Opening selects the page, shows Setup and highlights the option.
+            box.edit.setText("background color")
+            self.assertTrue(box.open(target))
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline and not (dialog.isVisible() and box.highlighted):
+                app.process_events()
+                time.sleep(0.02)
+            self.assertTrue(dialog.isVisible())
+            tree = search.child_named(dialog, "items_tree")
+            self.assertEqual(tree.currentItem.text(0), "Background")
+            self.assertEqual(search.label_of(box.highlighted[0][0]), "Background color")
+            self.assertEqual(box.edit.text, "")
+            box.clear_highlight()
+            self.assertEqual(target.widget.styleSheet, "")
+        finally:
+            if dialog is not None and dialog.isVisible():
+                dialog.reject()
+            app.process_events()
+            box.dispose()
+
     def test_console_menu_dispatch_multiline_and_version(self):
         namespace = runpy.run_path(str(ROOT / "pymacros/pocket_console.py"))
         console = pya._pocket_console_v1
