@@ -37,7 +37,9 @@ class ConsoleUXTests(unittest.TestCase):
                        RESTART_WINDOW="pocket-restart-window.json", json=json, base64=base64)
         self.ns["pya"] = SimpleNamespace(Application=SimpleNamespace(instance=lambda: self.app),
                                          Qt=SimpleNamespace(WindowMaximized=2, WindowFullScreen=4))
-        exec(compile(ast.Module(body=[node], type_ignores=[]), "<console>", "exec"), self.ns)
+        helpers = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "echo"]
+        self.ns["ast"] = ast
+        exec(compile(ast.Module(body=helpers + [node], type_ignores=[]), "<console>", "exec"), self.ns)
         self.console = self.ns["PocketConsole"].__new__(self.ns["PocketConsole"])
         self.console.pdk_installing = self.console.shell_busy = self.console.more = False
         self.console.restart_pending = False

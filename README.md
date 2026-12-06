@@ -28,14 +28,21 @@ Themes, consoles, layer search, editing commands and bindkeys for KLayout 0.30.1
   wildcards and see the match count. **Esc** or **×** clears the search;
   **/** from the layer list focuses the search bar and **Enter** returns to
   Layers. Filtering does not change visibility in the drawing.
-- **Settings search**, in the menu bar right after Help: type part of a
-  setting or page name (`background`, `grid`, `snap`, `gds2`…). It searches
-  **File → Setup**, the **Tool Options** of the current tool, **File → Reader
-  Options** and **Writer Options**, the **Technology Manager** pages and the
-  on/off options of the menus (View → Show Grid…). Pick a result or press
-  **Enter** for the first match: the dialog opens on that page, or the dock on
-  that tab, and the option is highlighted for a moment. A menu option is toggled,
-  like clicking it. **Esc** clears the box.
+- **Search bar**, in the menu bar right after Help (**Ctrl+Shift+P** focuses
+  it): type part of any command or setting, words in any order (`save as`,
+  `flatten`, `boxify`, `background`, `grid`, `gds2`…).
+  - **Commands:** every menu action, shown with its shortcut (File → Save As,
+    Edit → Selection → Flatten, tool modes…), and the Pocket Console commands
+    (`boxify`, `xor`, `restart`…). Choosing one runs it.
+  - **Settings:** **File → Setup**, the **Tool Options** of the current tool,
+    **File → Reader Options** and **Writer Options**, the **Technology Manager**
+    pages and the on/off options of the menus (View → Show Grid…). The dialog
+    opens on that page, or the dock on that tab, and the option is highlighted
+    for a moment; a menu option is toggled, like clicking it.
+
+  Pick a result or press **Enter** for the first match; **Esc** clears the box.
+  The shortcut is the menu item **Pocket Tools → Search Commands and Settings…**,
+  so it can be changed in File → Setup → Key Bindings.
 
 <details>
 <summary>Show the theme and console menus</summary>
@@ -76,8 +83,15 @@ Filter by name or layer/datatype using the search bar above Layers.
 ## Console and editing
 
 In the Python tab, `help` lists the commands. Enter each command on its own,
-outside a pending Python block. Python calls and multiline blocks still work;
-`py >>` is the initial prompt and `...` indicates continuation.
+outside a pending Python block. `py >>` is the initial prompt and `...`
+indicates continuation.
+
+**Multiline input** in all three consoles: **Shift+Enter** starts a new line
+and **Enter** runs everything at once. The input grows up to 8 lines. Pasted
+code keeps its lines. In Python the new line keeps the indentation (one level
+more after `:`), **Tab / Shift+Tab** indent and dedent inside a block, and the
+value of a final expression is shown, like the interactive prompt. Typing a
+block line by line with `...` still works.
 
 **Tab** completes commands: `bo` → `boxify`, `str` → `stretch`, `rev` →
 `reverse-difference`. When several choices match, **Tab / Shift+Tab** cycles
@@ -131,7 +145,8 @@ for i in range(3):
 
 ```
 
-**↑/↓** browses history and **Ctrl+L** clears output. `restart` asks for `y/n`
+**↑/↓** browses history (on the first or last line of a multiline input; in
+between they move the cursor) and **Ctrl+L** clears output. `restart` asks for `y/n`
 confirmation and respects KLayout's unsaved-changes dialog. Before closing it saves
 a KLayout session, so the new window reopens the same layouts with their cell,
 zoom and layer settings, at the same place and still maximized if it was. Layouts that were never saved to a file cannot be

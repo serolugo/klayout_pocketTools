@@ -1,4 +1,7 @@
-"""Search box next to Help that finds KLayout settings (0.30).
+"""Search box next to Help that finds KLayout commands and settings (0.30).
+
+Commands: every menu action (File > Save As, Edit > Selection > Flatten...)
+and the Pocket Console commands (boxify, xor...). Choosing one runs it.
 
 KLayout builds its settings dialogs once at startup and keeps them hidden, so
 their options can be indexed without showing them. Sources:
@@ -27,8 +30,11 @@ TECH_PAGES = ("General", "Reader Options", "Writer Options", "Ruby", "Python",
 MENU_TITLES = {"file_menu": "File", "edit_menu": "Edit", "view_menu": "View",
                "bookmark_menu": "Bookmarks", "zoom_menu": "Display", "tools_menu": "Tools",
                "macros_menu": "Macros", "help_menu": "Help", "pocket_tools": "Pocket Tools"}
-# Tool selection, not settings; Pocket bindkeys cover those.
-MENU_SKIP = ("edit_menu.mode_menu.",)
+# Tool selection: listed as commands, not as on/off settings.
+MODE_MENU = "edit_menu.mode_menu."
+ROOT = "pocket_tools"
+SEARCH_ITEM = ROOT + ".search"
+SEARCH_SHORTCUT = "Ctrl+Shift+P"
 
 
 def value(obj, name):
@@ -99,10 +105,25 @@ def is_visible(widget):
         return False
 
 
+def menu_actions(menu):
+    """(path, menu titles, title, action) of every visible menu item."""
+    def walk(path, titles):
+        for item in menu.items(path):
+            if item.startswith("@"):
+                continue  # Context menus act on what was clicked.
+            action = menu.action(item)
+            title = clean(action.title) or MENU_TITLES.get(item, "")
+            if menu.is_menu(item):
+                yield from walk(item, titles + (title,))
+            elif title and action.is_visible():
+                yield item, titles, title, action
+    return walk("", ())
+
+
 class Entry:
-    def __init__(self, source, trail, text, group="", widget=None, key=None):
+    def __init__(self, source, trail, text, group="", widget=None, key=None, hint=""):
         self.source, self.trail, self.text = source, tuple(trail), text
-        self.group, self.widget, self.key = group, widget, key
+        self.group, self.widget, self.key, self.hint = group, widget, key, hint
 
     @property
     def path(self):
@@ -113,7 +134,8 @@ class Entry:
     def display(self):
         # Long help paragraphs are searchable but shown shortened.
         text = self.text if len(self.text) <= 70 else self.text[:67].rstrip() + "…"
-        return f"{text}  —  {self.path}" if self.path else text
+        shown = f"{text}  —  {self.path}" if self.path else text
+        return f"{shown}   [{self.hint}]" if self.hint else shown
 
 
 def page_entries(source, trail, key, page):
@@ -329,28 +351,57 @@ class ToolOptionsSource(Source):
         dock.raise_()
 
 
+class CommandSource(Source):
+    """Menu actions (and tool modes). Choosing one runs it, like the menu."""
+    title = "Command"
+
+    def entries(self):
+        entries = []
+        for item, titles, title, action in menu_actions(self.mw.menu()):
+            if item == SEARCH_ITEM or (action.is_checkable() and not item.startswith(MODE_MENU)):
+                continue
+            if not action.is_enabled():
+                continue
+            shortcut = str(action.effective_shortcut() if hasattr(action, "effective_shortcut")
+                           else action.shortcut)
+            entries.append(Entry(self, titles, title, key=item, hint=shortcut))
+        return entries
+
+    def show(self, entry):
+        self.mw.menu().action(entry.key).trigger()
+
+
+class ConsoleCommandSource(Source):
+    """Pocket Console commands; they run as if typed in py >>."""
+    title = "Pocket Console"
+
+    def entries(self):
+        import pocket_bindkeys
+        import pocket_edit
+        descriptions = dict(pocket_edit.HELP)
+        descriptions.update(help="Show the console help",
+                            restart="Restart KLayout and reopen the open layouts (asks y/n)")
+        return [Entry(self, (descriptions.get(name, ""),), name, key=name)
+                for name in pocket_bindkeys.CONSOLE_COMMANDS]
+
+    def show(self, entry):
+        import pocket_bindkeys
+        try:
+            last = pocket_bindkeys.run_command(entry.key, self.mw)
+            last = last[-1] if last else ""
+            self.mw.message(entry.key + (": " + last if last else ""), 5000)
+        except (ValueError, RuntimeError) as exc:
+            self.mw.message(f"Pocket Console: {entry.key}: {exc}", 6000)
+
+
 class MenuSource(Source):
     """On/off options of the menus. Choosing one toggles it."""
     title = "Menu"
 
     def entries(self):
-        menu = self.mw.menu()
-        entries = []
-
-        def walk(path, titles):
-            for item in menu.items(path):
-                if item.startswith("@") or item.startswith(MENU_SKIP):
-                    continue
-                action = menu.action(item)
-                title = clean(action.title) or MENU_TITLES.get(item, "")
-                if menu.is_menu(item):
-                    walk(item, titles + (title,))
-                elif title and action.is_checkable() and action.is_visible():
-                    state = "on" if action.is_checked() else "off"
-                    entries.append(Entry(self, titles + (state,), title, key=item))
-
-        walk("", ())
-        return entries
+        return [Entry(self, titles + ("on" if action.is_checked() else "off",), title, key=item)
+                for item, titles, title, action in menu_actions(self.mw.menu())
+                if action.is_checkable() and not item.startswith(MODE_MENU)]
 
     def show(self, entry):
         action = self.mw.menu().action(entry.key)
@@ -360,7 +411,7 @@ class MenuSource(Source):
 
 
 class SettingsSearch(pya.QObject):
-    WIDTH = 230
+    WIDTH = 260
     GAP = 14
 
     def __init__(self, main_window):
@@ -368,6 +419,9 @@ class SettingsSearch(pya.QObject):
         super().__init__(self.menubar)
         self.mw = main_window
         self.sources = [
+            ConsoleCommandSource(main_window),
+            CommandSource(main_window),
+            MenuSource(main_window),
             SetupSource(main_window),
             ToolOptionsSource(main_window),
             TabsSource(main_window, "Reader Options", "file_menu.reader_options",
@@ -375,7 +429,6 @@ class SettingsSearch(pya.QObject):
             TabsSource(main_window, "Writer Options", "file_menu.writer_options",
                        "save_layout_options_dialog"),
             TechnologySource(main_window),
-            MenuSource(main_window),
         ]
         self.entries = None
         self.by_display = {}
@@ -384,10 +437,10 @@ class SettingsSearch(pya.QObject):
 
         self.edit = pya.QLineEdit(self.menubar)
         self.edit.setObjectName("PocketSettingsSearch")
-        self.edit.setPlaceholderText("Search settings…")
-        self.edit.setToolTip("Find KLayout settings: Setup, Tool Options, Reader/Writer Options, "
-                             "Technology Manager and menu options. Enter or click opens it. "
-                             "Esc clears.")
+        self.edit.setPlaceholderText("Search commands and settings…")
+        self.edit.setToolTip(f"Find any KLayout command (menus, Pocket Console) or setting (Setup, "
+                             f"Tool Options, Reader/Writer Options, Technology Manager, menu options). "
+                             f"Enter or click runs or opens it. Esc clears. {SEARCH_SHORTCUT}: focus.")
         self.edit.setClearButtonEnabled(True)
         self.edit.setFixedWidth(self.WIDTH)
         self.model = pya.QStringListModel(self.edit)
@@ -423,7 +476,30 @@ class SettingsSearch(pya.QObject):
         self.show_timer.timeout = self.show_pending
         self.pending = None
         self.wait_deadline = 0
+        self.install_shortcut()
         self.place()
+
+    def install_shortcut(self):
+        """Pocket Tools > Search Commands and Settings… ; its key can be changed
+        in File > Setup > Key Bindings like any other menu item."""
+        menu = self.mw.menu()
+        if not menu.is_valid(ROOT):
+            menu.insert_menu("help_group" if menu.is_valid("help_group") else "end", ROOT, "Pocket Tools")
+        if menu.is_valid(SEARCH_ITEM):
+            menu.delete_item(SEARCH_ITEM)
+        self.search_action = pya.Action()
+        self.search_action.title = "Search Commands and Settings…"
+        self.search_action.default_shortcut = SEARCH_SHORTCUT
+        self.search_action.on_triggered = self.focus_search
+        menu.insert_item(ROOT + ".begin", "search", self.search_action)
+
+    def focus_search(self):
+        if self.disposed:
+            return
+        self.place()
+        self.mw.activateWindow()
+        self.edit.setFocus(pya.Qt.ShortcutFocusReason)
+        self.edit.selectAll()
 
     # Placement: right after the Help menu, which KLayout keeps last.
     def help_action(self):
@@ -486,7 +562,7 @@ class SettingsSearch(pya.QObject):
             except (RuntimeError, AttributeError) as exc:
                 failed.append(f"{source.title} ({exc})")
         if failed:
-            self.mw.message("Pocket Settings Search: could not read " + ", ".join(failed), 5000)
+            self.mw.message("Pocket Search: could not read " + ", ".join(failed), 5000)
         self.by_display = {}
         for entry in self.entries:
             self.by_display.setdefault(entry.display, entry)
@@ -524,7 +600,7 @@ class SettingsSearch(pya.QObject):
         if entry is None:
             found = self.matches(text)
             if not found:
-                self.mw.message("Pocket Settings Search: no settings match '" + text + "'.", 4000)
+                self.mw.message("Pocket Search: nothing matches '" + text + "'.", 4000)
                 return False
             entry = found[0]
         return self.open(entry)
@@ -544,7 +620,7 @@ class SettingsSearch(pya.QObject):
             self.refresh_index(force=True)
             entry = self.by_display.get(entry.display)
             if entry is None or not entry.source.prepare(entry):
-                self.mw.message("Pocket Settings Search: that page no longer exists.", 4000)
+                self.mw.message("Pocket Search: that page no longer exists.", 4000)
                 return False
         self.reset_edit()
         self.reset_timer.start(0)
@@ -624,6 +700,9 @@ class SettingsSearch(pya.QObject):
         self.clear_highlight()
         self.menubar.removeEventFilter(self)
         self.edit.removeEventFilter(self)
+        menu = self.mw.menu()
+        if menu.is_valid(SEARCH_ITEM):
+            menu.delete_item(SEARCH_ITEM)
         self.edit.setObjectName("PocketSettingsSearchDisposed")
         self.edit.hide()
         self.edit.deleteLater()

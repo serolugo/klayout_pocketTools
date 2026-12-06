@@ -1,5 +1,6 @@
 # $autorun
 
+import ast
 import base64
 import code
 import contextlib
@@ -114,6 +115,144 @@ class ConsoleClickFocus(pya.QObject):
 
         # Mantener el comportamiento normal del widget.
         return False
+
+
+class ConsoleInput(pya.QPlainTextEdit):
+    """Command input that grows to several lines.
+
+    Enter runs the whole text; Shift+Enter starts a new line. It keeps the
+    QLineEdit calls the console uses (text, setText, cursorPosition...), with
+    positions in UTF-16 units like QLineEdit.
+    """
+
+    MAX_LINES = 8
+    INDENT = "    "
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setFrameShape(pya.QFrame.NoFrame)
+        self.setLineWrapMode(pya.QPlainTextEdit.NoWrap)
+        self.setHorizontalScrollBarPolicy(pya.Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(pya.Qt.ScrollBarAsNeeded)
+        self.setTabChangesFocus(False)
+        qt_value(self, "document").setDocumentMargin(3)
+        self.textChanged = self.fit_height
+        self.height_changed = None
+        self.fit_height()
+
+    # QLineEdit-compatible API.
+    def text(self):
+        return str(qt_value(self, "toPlainText"))
+
+    def setText(self, text):
+        self.setPlainText(str(text))
+        self.setCursorPosition(utf16_length(str(text)))
+
+    def cursorPosition(self):
+        return int(qt_value(qt_value(self, "textCursor"), "position"))
+
+    def setCursorPosition(self, position):
+        cursor = qt_value(self, "textCursor")
+        cursor.setPosition(max(0, min(int(position), utf16_length(self.text()))))
+        self.setTextCursor(cursor)
+
+    def multiline(self):
+        return "\n" in self.text()
+
+    def on_first_line(self):
+        return "\n" not in self.text()[:self.python_cursor()]
+
+    def on_last_line(self):
+        return "\n" not in self.text()[self.python_cursor():]
+
+    def python_cursor(self):
+        """Cursor position as an index into the Python string."""
+        text, units = self.text(), self.cursorPosition()
+        return len(text.encode("utf-16-le")[:units * 2].decode("utf-16-le", "ignore"))
+
+    def current_line(self):
+        text, cursor = self.text(), self.python_cursor()
+        return text[text.rfind("\n", 0, cursor) + 1:cursor]
+
+    def new_line(self):
+        """Shift+Enter: keep the indentation, one more level after ':' or '{'."""
+        line = self.current_line()
+        indent = line[:len(line) - len(line.lstrip())]
+        if line.rstrip().endswith((":", "{", "(", "[", " do", "|")):
+            indent += self.INDENT
+        self.insertPlainText("\n" + indent)
+
+    def fit_height(self):
+        lines = max(1, min(self.MAX_LINES, int(qt_value(qt_value(self, "document"), "blockCount"))))
+        spacing = int(qt_value(qt_value(self, "fontMetrics"), "lineSpacing"))
+        # One line keeps the classic bar height whatever the font metrics.
+        height = 26 if lines == 1 else lines * spacing + 8
+        if height != qt_value(self, "height") or qt_value(self, "minimumHeight") != height:
+            self.setFixedHeight(height)
+            if self.height_changed is not None:
+                self.height_changed(height)
+
+
+class ConsoleInputKeys(pya.QObject):
+    """Keys of ConsoleInput: Enter runs, history on the first/last line,
+    Tab completes a single line and indents inside a block."""
+
+    def __init__(self, entry, handlers, parent):
+        super().__init__(parent)
+        self.entry = entry
+        self.handlers = handlers
+
+    def call(self, name):
+        handler = self.handlers.get(name)
+        if handler is None:
+            return False
+        handler()
+        return True
+
+    def eventFilter(self, watched, event):
+        if qt_value(event, "type") != pya.QEvent.KeyPress:
+            return False
+        key = int(qt_value(event, "key"))
+        modifiers = int(qt_value(event, "modifiers"))
+        shift = bool(modifiers & int(pya.Qt.ShiftModifier))
+        plain = not modifiers & (int(pya.Qt.ControlModifier) | int(pya.Qt.AltModifier))
+        if not plain:
+            return False
+        if key in (int(pya.Qt.Key_Return), int(pya.Qt.Key_Enter)):
+            if shift:
+                self.entry.new_line()
+            else:
+                self.call("submit")
+            return True
+        if key == int(pya.Qt.Key_Up) and self.entry.on_first_line():
+            return self.call("up")
+        if key == int(pya.Qt.Key_Down) and self.entry.on_last_line():
+            return self.call("down")
+        if key == int(pya.Qt.Key_Tab) and not shift:
+            if self.entry.multiline() or not self.call("tab"):
+                self.entry.insertPlainText(ConsoleInput.INDENT)
+            return True
+        if key == int(pya.Qt.Key_Backtab) or (key == int(pya.Qt.Key_Tab) and shift):
+            if self.entry.multiline() or not self.call("backtab"):
+                self.dedent()
+            return True
+        return False
+
+    def dedent(self):
+        line = self.entry.current_line()
+        remove = min(len(ConsoleInput.INDENT), len(line) - len(line.lstrip(" ")))
+        cursor = qt_value(self.entry, "textCursor")
+        for _ in range(remove):
+            cursor.movePosition(pya.QTextCursor.StartOfLine)
+            cursor.deleteChar()
+        self.entry.setTextCursor(cursor)
+
+
+def echo(prefix, command, continuation="... "):
+    """A command as shown in the output: one prompt, continuation lines aligned."""
+    lines = str(command).split("\n")
+    pad = continuation.rjust(len(prefix)) if continuation else " " * len(prefix)
+    return "\n".join([prefix + lines[0]] + [pad + line for line in lines[1:]])
 
 
 class ConsoleEventWake(pya.QObject):
@@ -313,7 +452,7 @@ class PocketConsole:
                 border-bottom: 2px solid palette(highlight);
             }
 
-            QTextEdit, QLineEdit, QLabel {
+            QTextEdit, QPlainTextEdit, QLineEdit, QLabel {
                 background: palette(base);
                 color: palette(text);
                 font-family: Consolas, monospace;
@@ -503,7 +642,7 @@ class PocketConsole:
         # Barra inferior: altura fija, fuera del área desplazable.
         input_bar = pya.QWidget(page)
         input_bar.setObjectName("PocketConsoleInput")
-        input_bar.setFixedHeight(30)
+        input_bar.setFixedHeight(30)  # Grows with multiline input.
 
         input_layout = pya.QHBoxLayout(input_bar)
         input_layout.setContentsMargins(6, 0, 6, 0)
@@ -514,17 +653,21 @@ class PocketConsole:
         prompt.setWordWrap(False)
         prompt.setText(orange_prompt(initial_prompt))
 
-        entry = pya.QLineEdit(input_bar)
-        entry.setFrame(False)
-        entry.setFixedHeight(26)
+        entry = ConsoleInput(input_bar)
+        entry.setObjectName("PocketConsoleEntry")
+        prompt.setFixedHeight(26)
 
-        input_layout.addWidget(prompt, 0)
+        input_layout.addWidget(prompt, 0, pya.Qt.AlignTop)
         input_layout.addWidget(entry, 1)
+        entry.height_changed = lambda height, bar=input_bar: bar.setFixedHeight(height + 4)
+        entry.fit_height()
 
         # Stretch cero: esta barra no aumenta de altura.
         layout.addWidget(input_bar, 0)
 
-        entry.returnPressed = execute
+        keys = {"submit": execute,
+                "up": lambda n=index: self.history(n, -1),
+                "down": lambda n=index: self.history(n, 1)}
         self.outputs[index] = output
         self.entries[index] = entry
         self.prompts[index] = prompt
@@ -539,16 +682,6 @@ class PocketConsole:
 
         self.add_shortcut(
             entry,
-            "Up",
-            lambda n=index: self.history(n, -1),
-        )
-        self.add_shortcut(
-            entry,
-            "Down",
-            lambda n=index: self.history(n, 1),
-        )
-        self.add_shortcut(
-            entry,
             "Ctrl+L",
             lambda n=index: self.outputs[n].clear(),
         )
@@ -556,10 +689,8 @@ class PocketConsole:
         if index == SHELL:
             entry.setMinimumWidth(100)
             if os.name == "nt":
-                self.add_shortcut(entry, "Tab", self.complete_powershell)
-                self.add_shortcut(
-                    entry, "Shift+Tab", lambda: self.complete_powershell(-1)
-                )
+                keys["tab"] = self.complete_powershell
+                keys["backtab"] = lambda: self.complete_powershell(-1)
             self.add_shortcut(
                 entry,
                 "Ctrl+Shift+C",
@@ -567,12 +698,17 @@ class PocketConsole:
             )
 
         elif index == PYTHON:
-            self.add_shortcut(entry, "Tab", self.complete_pdk)
-            self.add_shortcut(entry, "Shift+Tab", lambda: self.complete_pdk(-1))
-            entry.setToolTip("help: help | Tab / Shift+Tab: complete editing commands, restart and PDK (experimental)")
+            keys["tab"] = self.complete_pdk
+            keys["backtab"] = lambda: self.complete_pdk(-1)
+            entry.setToolTip("help: help | Tab / Shift+Tab: complete editing commands, restart and PDK (experimental)"
+                             " | Shift+Enter: new line")
 
         elif index == RUBY:
-            entry.setToolTip("run('file.rb') | fit | ↑/↓: history | Ctrl+L: clear")
+            entry.setToolTip("run('file.rb') | fit | ↑/↓: history | Ctrl+L: clear | Shift+Enter: new line")
+
+        key_filter = ConsoleInputKeys(entry, keys, self.dock)
+        self.click_focus_filters.append(key_filter)
+        entry.installEventFilter(key_filter)
 
         self.tabs.addTab(page, title)
         self.pages[index] = page
@@ -1056,14 +1192,14 @@ class PocketConsole:
         self.python_busy = True
 
         if command is None:
-            command = self.entries[PYTHON].text
+            command = qt_value(self.entries[PYTHON], "text")
             self.entries[PYTHON].clear()
 
         self.remember(PYTHON, command)
         self.write(
             PYTHON,
-            ("... " if self.more else "restart [y/n] >> "
-             if self.restart_pending else "py >> ") + command,
+            echo("... " if self.more else "restart [y/n] >> "
+                 if self.restart_pending else "py >> ", command),
         )
 
         stream = io.StringIO()
@@ -1081,8 +1217,18 @@ class PocketConsole:
 
             with contextlib.redirect_stdout(stream):
                 with contextlib.redirect_stderr(stream):
-                    if self.more or not self.dispatch_console(command):
-                        self.more = self.console.push(command)
+                    block = "\n" in command.strip()
+                    if self.more:
+                        # Lines pasted while a block is pending continue it.
+                        for line in command.split("\n"):
+                            self.more = self.console.push(line)
+                    elif block and not self.restart_pending:
+                        self.run_block(command)
+                    elif not self.dispatch_console(command):
+                        if block:
+                            self.run_block(command)
+                        else:
+                            self.more = self.console.push(command)
 
         except SystemExit:
             self.console.resetbuffer()
@@ -1109,6 +1255,28 @@ class PocketConsole:
         ))
         return output
 
+    def run_block(self, source):
+        """Run several lines at once; echo the value of a final expression."""
+        source = source.rstrip()
+        try:
+            tree = ast.parse(source, "<console>", "exec")
+        except (SyntaxError, ValueError, OverflowError):
+            self.console.showsyntaxerror("<console>")
+            return
+        last = tree.body[-1] if tree.body else None
+        try:
+            if isinstance(last, ast.Expr):
+                body = ast.Module(body=tree.body[:-1], type_ignores=[])
+                exec(compile(body, "<console>", "exec"), self.namespace)
+                expression = ast.Interactive(body=[last])
+                exec(compile(expression, "<console>", "single"), self.namespace)
+            else:
+                exec(compile(tree, "<console>", "exec"), self.namespace)
+        except SystemExit:
+            raise
+        except BaseException:
+            self.console.showtraceback()
+
     def execute_ruby(self):
         if self.ruby_busy:
             return
@@ -1121,7 +1289,7 @@ class PocketConsole:
 
         self.entries[index].clear()
         self.remember(index, command)
-        self.write(index, "rb >> " + command)
+        self.write(index, echo("rb >> ", command))
 
         if command.strip() == "clear":
             self.outputs[index].clear()
@@ -1210,6 +1378,7 @@ end
         self.entries[SHELL].setToolTip(
             location
             + "\nTab / Shift+Tab: complete"
+            + "\nShift+Enter: new line"
             + "\n↑/↓: history"
             + "\nCtrl+L: clear"
             + "\nCtrl+Shift+C: end session"
@@ -1291,7 +1460,7 @@ end
             )
             return
 
-        command = self.entries[SHELL].text
+        command = qt_value(self.entries[SHELL], "text")
 
         if not command.strip():
             return
@@ -1305,7 +1474,7 @@ end
 
         # Copiar el comando al historial superior.
         # El campo de entrada permanece vacío y fijo abajo.
-        self.write(SHELL, self.cwd + "> " + command)
+        self.write(SHELL, echo(self.cwd + "> ", command, ">> "))
 
         try:
             self.send_shell(command)
@@ -1645,6 +1814,15 @@ if previous is not None:
         )
 
     previous.timer.stop()
+    # Hiding the dock would re-sync the menu of the old console.
+    for name in ("visibility_check", "window_restore"):
+        timer = getattr(previous, name, None)
+        if timer is not None:
+            timer.stop()
+    try:
+        previous.dock.visibilityChanged = None
+    except (AttributeError, RuntimeError, TypeError):
+        pass
     previous.dock.hide()
     previous.mw.removeDockWidget(previous.dock)
     previous.dock.deleteLater()

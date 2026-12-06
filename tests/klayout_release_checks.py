@@ -589,7 +589,7 @@ class ReleaseChecks(unittest.TestCase):
             help_right = edit.value(box.menubar.actionGeometry(box.help_action()), "right")
             self.assertGreater(box.edit.x, help_right)
             self.assertFalse(box.edit.hidden)
-            self.assertEqual(box.edit.placeholderText, "Search settings…")
+            self.assertEqual(box.edit.placeholderText, "Search commands and settings…")
             action = pya.Action()
             action.title = "probe"
             mw.menu().insert_item("help_menu.end", "pocket_probe", action)
@@ -602,14 +602,14 @@ class ReleaseChecks(unittest.TestCase):
             entries = box.refresh_index(force=True)
             counts = Counter(entry.source.title for entry in entries)
             self.assertGreater(counts["Setup"], 100)
-            for title in ("Tool Options", "Reader Options", "Writer Options", "Technology Manager", "Menu"):
+            for title in ("Command", "Tool Options", "Reader Options", "Writer Options", "Technology Manager", "Menu"):
                 self.assertGreater(counts[title], 0, title)
             displays = [entry.display for entry in entries]
             self.assertIn("Grid  —  Setup › Application", displays)
             self.assertIn("GDS2  —  Reader Options", displays)
             self.assertIn("OASIS  —  Writer Options", displays)
             self.assertIn("(Default)  —  Technology Manager", displays)
-            self.assertNotIn("edit_menu.mode_menu.path", [entry.key for entry in entries])
+            self.assertNotIn("edit_menu.mode_menu.path", [entry.key for entry in entries if entry.source.title == "Menu"])
             self.assertEqual(box.matches("zzzz-no-option"), [])
             # Words match anywhere and in any order; names starting with the query come first.
             self.assertIn(("(Default)", "Writer Options"),
@@ -672,12 +672,120 @@ class ReleaseChecks(unittest.TestCase):
             self.assertEqual(grid.is_checked(), not before)
             box.open(target, defer=False)
             self.assertEqual(grid.is_checked(), before)
+
+            # Commands: any menu action runs; tool modes are commands too.
+            calls = []
+            probe = pya.Action()
+            probe.title = "Pocket Probe Command"
+            probe.shortcut = "Ctrl+Alt+F9"
+            probe.on_triggered = lambda: calls.append(1)
+            mw.menu().insert_item("tools_menu.end", "pocket_probe_command", probe)
+            try:
+                found = box.refresh_index(force=True)
+                target = next(entry for entry in found if entry.key == "tools_menu.pocket_probe_command")
+                self.assertEqual((target.source.title, target.trail), ("Command", ("Tools",)))
+                self.assertEqual(box.matches("probe command tools")[0], target)
+                self.assertTrue(target.display.endswith("[Ctrl+Alt+F9]"), target.display)
+                self.assertTrue(box.open(target, defer=False))
+                self.assertEqual(calls, [1])
+            finally:
+                mw.menu().delete_item("tools_menu.pocket_probe_command")
+            modes = [entry for entry in found if entry.key == "edit_menu.mode_menu.ruler"]
+            self.assertEqual([entry.source.title for entry in modes], ["Command"])
+            # Pocket Console commands run as if typed in py >>.
+            console = getattr(pya, "_pocket_console_v1", None)
+            names = [entry.key for entry in found if entry.source.title == "Pocket Console"]
+            self.assertIn("boxify", names)
+            self.assertIn("restart", names)
+            if console is not None:
+                target = next(entry for entry in found
+                              if entry.source.title == "Pocket Console" and entry.key == "help")
+                self.assertTrue(box.open(target, defer=False))
+                self.assertIn("Editing commands", edit.value(console.outputs["python"], "toPlainText"))
+            # Pocket Tools > Search Commands and Settings… focuses the box (Ctrl+Shift+P).
+            self.assertEqual(box.search_action.default_shortcut, "Ctrl+Shift+P")
+            self.assertTrue(mw.menu().is_valid("pocket_tools.search"))
+            app.process_events()  # Let the reset timer of the last open() run first.
+            box.search_action.trigger()
+            app.process_events()
+            focused = edit.value(pya.QApplication, "focusWidget")
+            self.assertEqual(edit.value(focused, "objectName") if focused else None, "PocketSettingsSearch")
         finally:
             if dialog is not None and dialog.isVisible():
                 dialog.reject()
             self.view.switch_mode("select")
             app.process_events()
             box.dispose()
+
+    def test_console_multiline_input(self):
+        runpy.run_path(str(ROOT / "pymacros/pocket_console.py"))
+        console = pya._pocket_console_v1
+        entry = console.entries["python"]
+        mw.show()
+        app.process_events()
+        entry.setFocus()
+
+        def key(code, modifiers=pya.Qt.NoModifier):
+            pya.QApplication.sendEvent(entry, pya.QKeyEvent(pya.QEvent.KeyPress, int(code), modifiers))
+
+        def text():
+            return edit.value(entry, "text")
+
+        one_line = entry.height
+        entry.setText("")
+        entry.insertPlainText("total = 0")
+        key(pya.Qt.Key_Return, pya.Qt.ShiftModifier)
+        entry.insertPlainText("for i in range(4):")
+        key(pya.Qt.Key_Return, pya.Qt.ShiftModifier)
+        # Shift+Enter keeps writing; after ':' the next line is indented.
+        self.assertEqual(text(), "total = 0\nfor i in range(4):\n    ")
+        entry.insertPlainText("total += i")
+        key(pya.Qt.Key_Return, pya.Qt.ShiftModifier)
+        key(pya.Qt.Key_Backtab, pya.Qt.ShiftModifier)
+        entry.insertPlainText("total")
+        self.assertEqual(text(), "total = 0\nfor i in range(4):\n    total += i\ntotal")
+        app.process_events()
+        self.assertGreater(entry.height, one_line)
+        # Enter runs the whole block and echoes the final expression.
+        key(pya.Qt.Key_Return)
+        self.assertEqual(console.namespace["total"], 6)
+        self.assertEqual(text(), "")
+        app.process_events()
+        self.assertEqual(entry.height, one_line)
+        output = edit.value(console.outputs["python"], "toPlainText")
+        self.assertIn("py >> total = 0\n  ... for i in range(4):", output)
+        self.assertTrue(output.rstrip().endswith("6"), output[-200:])
+        # Up on the first line recalls the block; inside it, Up moves the cursor.
+        key(pya.Qt.Key_Up)
+        block = "total = 0\nfor i in range(4):\n    total += i\ntotal"
+        self.assertEqual(text(), block)
+        key(pya.Qt.Key_Up)
+        self.assertEqual(text(), block)
+        self.assertFalse(entry.on_last_line())
+        # Errors are reported without stopping the console.
+        entry.setText("x = 1\nfor\n")
+        console.execute_python()
+        self.assertIn("SyntaxError", edit.value(console.outputs["python"], "toPlainText"))
+        entry.setText("y = 2\nraise ValueError('boom')")
+        console.execute_python()
+        self.assertEqual(console.namespace["y"], 2)
+        self.assertIn("ValueError: boom", edit.value(console.outputs["python"], "toPlainText"))
+        # Lines pasted while a "..." block is pending continue it.
+        entry.setText("if True:")
+        console.execute_python()
+        self.assertTrue(console.more)
+        entry.setText("    pasted = 5\n    pasted += 1")
+        console.execute_python()
+        entry.setText("")
+        console.execute_python()
+        self.assertFalse(console.more)
+        self.assertEqual(console.namespace["pasted"], 6)
+        if "ruby" in console.entries:
+            console.entries["ruby"].setText("a = 2\nb = a * 3\nb")
+            console.execute_ruby()
+            ruby = edit.value(console.outputs["ruby"], "toPlainText")
+            self.assertIn("rb >> a = 2\n  ... b = a * 3", ruby)
+            self.assertIn("=> 6", ruby)
 
     def test_console_menu_dispatch_multiline_and_version(self):
         namespace = runpy.run_path(str(ROOT / "pymacros/pocket_console.py"))

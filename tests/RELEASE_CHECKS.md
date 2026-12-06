@@ -74,6 +74,18 @@ temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
   Tool Options entry shows the dock on the Path tab. View › Show Grid toggles
   and toggles back. Earlier manual check of the Setup results list, click and
   Enter with the first match.
+- Search bar commands (5 December 2026): every visible, enabled menu action is
+  a command with its shortcut; a probe menu item runs once when chosen; tool
+  modes are commands, not on/off options; Pocket Console commands run in
+  `py >>` (`help` checked); Pocket Tools → Search Commands and Settings… has
+  Ctrl+Shift+P and focuses the box.
+- Multiline console input (5 December 2026): Shift+Enter adds a line with the
+  indentation kept (one level more after `:`), Shift+Tab dedents, the input
+  grows and shrinks back; Enter runs the Python block and echoes the final
+  expression; ↑ on the first line recalls the block and inside it moves the
+  cursor; syntax errors and exceptions are reported; lines pasted into a
+  pending `...` block continue it; Ruby runs a three-line block. Reloading the
+  console no longer leaves the old visibility timer running.
 - All user-facing text is in English (console, editing commands, bindkeys,
   layer search, settings search and PDK messages); assertions follow it.
 - Pocket Console version and `grain.xml` match: 1.0.
@@ -103,5 +115,7 @@ dependencies; the manager is still experimental.
   theme.
 - Settings search: open a Reader Options, Technology Manager and Tool Options
   result by hand and check the highlight in each theme.
+- Multiline input: paste a multi-line block into each console and run it;
+  run a menu command (e.g. Save As) and a console command from the search bar.
 
 **No tag was created.** Parametric history is not part of 1.0.
