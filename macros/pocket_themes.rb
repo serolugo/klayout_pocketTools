@@ -250,6 +250,46 @@ module PocketThemes
     warn "Pocket Themes DRC contrast: #{@drc_error}"
   end
 
+  DARK_THEMES = %w[dark graphite solarized_dark].freeze
+  # DWMWA_USE_IMMERSIVE_DARK_MODE: 20 on Windows 10 20H1+/11, 19 on older builds.
+  DWM_DARK_MODE = [20, 19].freeze
+
+  # Qt 5 leaves the native title bar and border light even in Windows dark
+  # mode, so ask DWM directly. Returns nil off Windows or without Fiddle.
+  def self.dwm_set_attribute
+    return @dwm_set_attribute unless @dwm_set_attribute.nil?
+    @dwm_set_attribute = false
+    return false unless RUBY_PLATFORM =~ /mingw|mswin|cygwin/
+    require "fiddle"
+    @dwm_set_attribute = Fiddle::Function.new(
+      Fiddle.dlopen("dwmapi")["DwmSetWindowAttribute"],
+      [Fiddle::TYPE_VOIDP, Fiddle::TYPE_INT, Fiddle::TYPE_VOIDP, Fiddle::TYPE_INT],
+      Fiddle::TYPE_INT
+    )
+  rescue LoadError, StandardError => e
+    warn "Pocket Themes title bar: #{e.message}"
+    @dwm_set_attribute = false
+  end
+
+  # Dark or light title bars on every visible window; windows opened later
+  # (Setup, Reader Options...) are picked up by the refresh timer.
+  def self.style_title_bars
+    function = dwm_set_attribute
+    return unless function
+    @title_bars ||= {}
+    value = [@dark_title_bar ? 1 : 0].pack("l")
+    RBA::QApplication.topLevelWidgets.each do |widget|
+      next unless widget.isVisible
+      handle = widget.winId.to_i
+      next if handle.zero? || @title_bars[handle] == @dark_title_bar
+      DWM_DARK_MODE.find { |attribute| function.call(handle, attribute, value, value.bytesize).zero? }
+      @title_bars[handle] = @dark_title_bar
+    end
+  rescue StandardError => e
+    warn "Pocket Themes title bar: #{e.message}"
+    @dwm_set_attribute = false
+  end
+
   def self.preference_path
     File.join(RBA::Application.instance.application_data_path, "pocket-theme.txt")
   end
@@ -312,7 +352,12 @@ module PocketThemes
       RBA::Application.instance.set_config("background-color", colors.fetch(:base))
       @applied_theme = name
     end
-    @drc_text_color = %w[dark graphite solarized_dark].include?(name) ? colors[:link] : "#0000ff"
+    @drc_text_color = DARK_THEMES.include?(name) ? colors[:link] : "#0000ff"
+    if @dark_title_bar != DARK_THEMES.include?(name)
+      @dark_title_bar = DARK_THEMES.include?(name)
+      @title_bars = {}
+    end
+    style_title_bars
     (@drc_panels || {}).each_value { |state| state[:dirty] = true }
     refresh_drc_info
     @actions.each { |key, action| action.checked = key == name }
@@ -346,7 +391,10 @@ module PocketThemes
     apply(saved_theme)
     @drc_timer.stop if @drc_timer
     @drc_timer = RBA::QTimer.new(RBA::MainWindow.instance)
-    @drc_timer.timeout { refresh_drc_info }
+    @drc_timer.timeout do
+      refresh_drc_info
+      style_title_bars
+    end
     @drc_timer.start(250)
   end
 end

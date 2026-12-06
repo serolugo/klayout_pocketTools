@@ -15,6 +15,8 @@ Themes, consoles, layer search, editing commands and bindkeys for KLayout 0.30.1
 
 - **Pocket Tools → Themes:** Dark, Light, Graphite, Solarized Dark and
   Solarized Light. The last theme is saved; layer colors are configured separately.
+  On Windows the title bar and window border of KLayout and its dialogs follow
+  the theme: dark for Dark, Graphite and Solarized Dark, light otherwise.
   DRC descriptions use light blue in dark themes for readability; light themes
   retain native blue. The DRC tree keeps native status colors, including green
   for rules with no outstanding errors. Marker and layer colors are unchanged.
