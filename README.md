@@ -3,7 +3,7 @@
 Themes, consoles, layer search, editing commands and bindkeys for KLayout 0.30.12.
 
 <p align="center">
-  <img src="images/console.png" alt="Pocket Console with Python, Ruby and PowerShell tabs">
+  <img src="images/console.png" alt="Pocket Console with Python and Ruby tabs">
 </p>
 
 ## Install and get started
@@ -22,10 +22,21 @@ Themes, consoles, layer search, editing commands and bindkeys for KLayout 0.30.1
   DRC descriptions use light blue in dark themes for readability; light themes
   retain native blue. The DRC tree keeps native status colors, including green
   for rules with no outstanding errors. Marker and layer colors are unchanged.
-- **Pocket Tools → Consoles:** show or hide Python, Ruby and
-  PowerShell/Bash independently. Python opens first. If you hide every console,
-  restore the dock by enabling any console from this menu. Hiding a tab preserves
-  its session and history. Windows uses PowerShell; Linux uses Bash.
+- **Pocket Tools → Consoles:** show or hide Python and Ruby independently.
+  Python opens first. If you hide every console, restore the dock by enabling
+  any console from this menu. Hiding a tab preserves its session and history.
+- **Shell inside Python and Ruby**, as in EDA tools that mix Tcl and the shell:
+  a line whose first word is a shell command (`git status`, `ls -la`, `dir`,
+  `cd ..`, `Get-ChildItem`, a program on the PATH) runs in PowerShell (Bash on
+  Linux) and its output appears in the same console. Code (`x = 1`, `dir()`,
+  `os.getcwd()`) and names you defined (`ls = 5` makes `ls - 1` Python) stay in
+  the language. A leading `!` forces the shell in Python and a leading `.` in
+  Ruby (`!` is negation there). Only typed lines fall back to the shell: bound
+  commands (bindkeys, search bar) and `run()` scripts stay in the language.
+  Python and Ruby share one shell session: `cd` moves both, and the dock title
+  shows the current directory. Errors written to stderr (git's `fatal: ...`)
+  are shown too. **Tab** completes shell commands and paths; **Ctrl+Shift+C**
+  ends the session.
 - **Layer search**, above Layers: filter by name or `68/20`, use `*` and `?`
   wildcards and see the match count. **Esc** or **×** clears the search;
   **/** from the layer list focuses the search bar and **Enter** returns to
@@ -85,8 +96,8 @@ Filter by name or layer/datatype using the search bar above Layers.
 ## Console and editing
 
 In the Python tab, `help` lists the commands. Enter each command on its own,
-outside a pending Python block. `py >>` is the initial prompt and `...`
-indicates continuation.
+outside a pending Python block. Both tabs show the `klayout>>` prompt (the tab
+says Python or Ruby) and `...` indicates continuation.
 
 **Multiline input** in all three consoles: **Shift+Enter** starts a new line
 and **Enter** runs everything at once. The input stays one line high and
@@ -178,7 +189,7 @@ Pocket stops using it. Keys are saved in `pocket-bindkeys.json` in KLayout's dat
 directory. Typing in the console or the layer search is not affected.
 
 **Custom commands.** In the same dialog, **+ Add command** adds a row with a
-command and its key. The command is what you would type in `py >>`: a Pocket
+command and its key. The command is what you would type in the Python tab: a Pocket
 command (`boxify`, `xor`, `reverse-difference`…) or one line of Python (`fit()`,
 `run('my_macro.py')`). Pressing the key runs it in the Python console, shows the
 result there and in the status bar, and leaves your current input untouched. It

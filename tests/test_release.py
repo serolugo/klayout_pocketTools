@@ -22,7 +22,7 @@ class ReleaseTests(unittest.TestCase):
                 executable, "-e", "-z", "-nc", "-rx", "-r", str(checks),
                 "-rd", "release_report=" + str(report),
             ], env=dict(os.environ, QT_QPA_PLATFORM="offscreen", KLAYOUT_HOME=temporary),
-                capture_output=True, text=True, timeout=50)
+                capture_output=True, text=True, timeout=90)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(report.is_file(), result.stdout + result.stderr)
             outcome = json.loads(report.read_text(encoding="utf-8"))

@@ -37,7 +37,14 @@ class ConsoleUXTests(unittest.TestCase):
                        RESTART_WINDOW="pocket-restart-window.json", json=json, base64=base64)
         self.ns["pya"] = SimpleNamespace(Application=SimpleNamespace(instance=lambda: self.app),
                                          Qt=SimpleNamespace(WindowMaximized=2, WindowFullScreen=4))
-        helpers = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "echo"]
+        shell = {"POWERSHELL_ALIASES", "BASH_BUILTINS", "SHELL_EXCLUDED", "PYTHON_KEYWORDS", "RUBY_KEYWORDS",
+                 "SHELL_PATH", "SHELL_WORD", "LANGUAGE_FOLLOW", "is_shell_name", "shell_route",
+                 "SHELL_CACHE", "SHELL_CACHE_SECONDS", "on_path"}
+        helpers = [n for n in tree.body
+                   if isinstance(n, ast.FunctionDef) and n.name in shell | {"echo"}
+                   or isinstance(n, ast.Assign) and any(getattr(t, "id", None) in shell for t in n.targets)]
+        self.ns.update(RUBY="ruby", PROMPT="klayout>>", keyword=__import__("keyword"), re=__import__("re"), shutil=__import__("shutil"),
+                       time=__import__("time"))
         self.ns["ast"] = ast
         exec(compile(ast.Module(body=helpers + [node], type_ignores=[]), "<console>", "exec"), self.ns)
         self.console = self.ns["PocketConsole"].__new__(self.ns["PocketConsole"])

@@ -33,7 +33,7 @@ temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
   follows native tool changes. `move` is in the help and in Tab completion.
 - Dispatcher: command stored in history, Python assignment to a name `merge`,
   multiline block and help listing every new command.
-- Consoles: order Python → Ruby → PowerShell, Python first, hide all, bring
+- Consoles: order Python → Ruby (no shell tab), Python first, hide all, bring
   Python back through the menu action, keep session and history, close with X
   and bring it back. Themes and Consoles coexist in both load orders; reloading
   the console keeps Themes.
@@ -53,7 +53,7 @@ temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
   dialog blocks duplicates, trims sequences to one key, saves
   `pocket-bindkeys.json`, and reloading the macro reads the settings without
   duplicating menus. Setup is only checked through its menu path: it opens a
-  modal dialog. Custom commands: `boxify` and a Python line run in `py >>`
+  modal dialog. Custom commands: `boxify` and a Python line run in the Python tab
   without clearing the user's input; they do not run with a pending multiline
   block; invalid syntax, empty rows and repeated keys are rejected; adding and
   removing rows updates the Tools menu and the settings persist.
@@ -77,7 +77,7 @@ temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
 - Search bar commands (5 December 2026): every visible, enabled menu action is
   a command with its shortcut; a probe menu item runs once when chosen; tool
   modes are commands, not on/off options; Pocket Console commands run in
-  `py >>` (`help` checked); Pocket Tools → Search Commands and Settings… has
+  the Python tab (`help` checked); Pocket Tools → Search Commands and Settings… has
   Ctrl+Shift+P and focuses the box.
 - Multiline console input (5 December 2026): Shift+Enter adds a line with the
   indentation kept (one level more after `:`), Shift+Tab dedents, the input
@@ -93,6 +93,17 @@ temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
 - Title bars (5 December 2026, visible check): Solarized Dark colors the caption
   of the main window and the Tip dialog with the theme window color; switching
   to Solarized Light recolors it at once (cream caption, dark title text).
+- Shell in Python and Ruby (6 December 2026): `echo` typed in the Python and
+  Ruby tabs (prompt `klayout>>` in both) runs in the shared PowerShell session
+  with its output in the same console; `cd inner` moves the shell, Python's
+  `os.getcwd()` and the dock title; `ls = 5` then `ls - 1` stays Python;
+  `!Write-Output` forces the shell in Python and `.Write-Output` in Ruby, where
+  `!nil` stays Ruby (`=> true`); `puts 6 * 7` stays Ruby; a bound command
+  (`run_command`) never starts the shell; stderr comes back (git's "fatal: not
+  a git repository", PowerShell's missing-path error), which the old
+  PowerShell tab also lost. Unit tests cover the routing rules (commands, code,
+  defined names, keywords, `!` and `.`, excluded words like `exit` and `r`)
+  and the cached PATH lookups.
 - All user-facing text is in English (console, editing commands, bindkeys,
   layer search, settings search and PDK messages); assertions follow it.
 - Pocket Console version and `grain.xml` match: 1.0.

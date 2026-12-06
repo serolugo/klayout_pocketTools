@@ -3,7 +3,7 @@
 Built-in tools (Move, Ruler, Stretch, Setup) and user commands are Pocket
 actions under Pocket Tools > Tools (next to Macros), so their keys show in the menu and
 in KLayout's own key binding list. A user command is the text typed in the
-console's py >> prompt: a Pocket command such as boxify or a Python line such
+console's Python tab: a Pocket command such as boxify or a Python line such
 as fit(). Applying a key frees it from other actions; the original binding is
 restored when Pocket stops using that key.
 """
@@ -33,7 +33,7 @@ TOOLS = (
 )
 DEFAULTS = {tool: key for tool, _, key, _ in TOOLS}
 TITLES = {tool: title for tool, title, _, _ in TOOLS}
-# Console words that are not Python syntax but are valid py >> commands.
+# Console words that are not Python syntax but are valid Python-tab commands.
 CONSOLE_COMMANDS = tuple(name for name, _ in pocket_edit.HELP) + ("help", "restart")
 
 
@@ -106,7 +106,7 @@ def conflicts(keys, bindings, own_paths):
 
 
 def run_command(command, main_window):
-    """Run like py >>; without the console only edit commands and Python work."""
+    """Run like the Python tab; without the console only edit commands and Python work."""
     console = getattr(pya, "_pocket_console_v1", None)
     if console is not None and hasattr(console, "run_command"):
         output = console.run_command(command)
@@ -204,7 +204,7 @@ class BindkeyManager:
         for i, item in enumerate(custom):
             action = pya.Action()
             action.title = item["command"]
-            action.tool_tip = "Runs in py >>: " + item["command"]
+            action.tool_tip = "Runs in the Python console: " + item["command"]
             action.on_triggered = lambda command=item["command"]: self.trigger_command(command)
             menu.insert_item(TOOLS_MENU + ".end", CUSTOM_PREFIX + str(i), action)
             self.custom_actions.append(action)

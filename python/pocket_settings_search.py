@@ -372,7 +372,7 @@ class CommandSource(Source):
 
 
 class ConsoleCommandSource(Source):
-    """Pocket Console commands; they run as if typed in py >>."""
+    """Pocket Console commands; they run as if typed in the Python tab."""
     title = "Pocket Console"
 
     def entries(self):

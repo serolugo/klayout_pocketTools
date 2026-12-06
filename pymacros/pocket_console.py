@@ -8,9 +8,11 @@ import contextlib
 import html
 import io
 import json
+import keyword
 import os
 from pathlib import Path
 import queue
+import re
 import shlex
 import shutil
 import signal
@@ -32,6 +34,8 @@ RUBY = "ruby"
 PYTHON = "python"
 SHELL = "shell"
 PROMPT_COLOR = "#E5A044"
+# One prompt for both tabs; the tab says whether it is Python or Ruby.
+PROMPT = "klayout>>"
 VERSION = "1.0"
 RESTART_SESSION = "pocket-restart-session.lys"
 # A restored session leaves a maximized window drawn at its normal size, so
@@ -380,6 +384,101 @@ class ConsoleEventWake(pya.QObject):
         return False
 
 
+# Built-in PowerShell aliases (Get-Alias). "%", "?", "r" and "h" are left out:
+# a stray "r" or "h" must not rerun the shell history.
+POWERSHELL_ALIASES = frozenset("""
+ac asnp cat cd cfs chdir clc clhy cli clp clv cnsn compare copy cp cpi cpp curl
+cvpa dbp del diff dir dnsn ebp echo epal epcsv epsn erase etsn exsn fc fhx fl
+foreach ft fw gal gbp gc gci gcm gcs gdr ghy gi gjb gl gm gmo gp gps gpv group
+gsn gsnp gsv gu gv gwmi history icm iex ihy ii ipal ipcsv ipmo ipsn irm ise iwmi
+iwr kill lp ls man md measure mi mount move mp mv nal ndr ni nmo npssc nsn nv ogv
+oh popd ps pushd pwd rbp rcjb rcsn rd rdr ren ri rjb rm rmdir rmo rni rnp rp rsn
+rsnp rujb rv rvpa rwmi sajb sal saps sasv sbp sc select set shcm si sl sleep sls
+sort sp spjb spps spsv start sujb sv swmi tee trcm type wget where wjb write
+""".split())
+BASH_BUILTINS = frozenset("""
+alias bg cd command declare dirs echo export fg hash jobs popd printf pushd pwd
+read set source type ulimit umask unalias unset wait
+""".split())
+# Console words that never go to the shell.
+SHELL_EXCLUDED = frozenset(("exit", "quit", "logout", "clear", "cls", "help", "restart", "pdk"))
+PYTHON_KEYWORDS = frozenset(keyword.kwlist)
+RUBY_KEYWORDS = frozenset("""
+alias and begin BEGIN break case class def defined? do else elsif end END ensure
+false for if in module next nil not or redo rescue retry return self super then
+true undef unless until when while yield __FILE__ __LINE__ __method__
+""".split())
+SHELL_PATH = re.compile(r"\.{1,2}[\\/]|[A-Za-z]:[\\/]")
+SHELL_WORD = re.compile(r"(?:\.{1,2}[\\/]|[A-Za-z]:[\\/])?[\w\-\\/]*[\w](?:\.[\w\-]+)*|[A-Za-z_]")
+# After the first word, these make the line code: call, index, attribute,
+# assignment (also augmented) or a tuple.
+LANGUAGE_FOLLOW = re.compile(r"[(\[.:]|\s*(?:=(?![=~])|(?:\*\*|//|>>|<<|[-+*/%&|^@])=|,)")
+
+
+# Program lookups on the PATH, like Tcl's auto_execs: kept until PATH changes
+# or the entry is older than SHELL_CACHE_SECONDS (a program installed meanwhile).
+SHELL_CACHE = {}
+SHELL_CACHE_SECONDS = 30
+
+
+def on_path(word):
+    key = (word.lower() if os.name == "nt" else word, os.environ.get("PATH", ""))
+    hit = SHELL_CACHE.get(key)
+    now = time.monotonic()
+    if hit is not None and now - hit[1] < SHELL_CACHE_SECONDS:
+        return hit[0]
+    found = shutil.which(word) is not None
+    SHELL_CACHE[key] = (found, now)
+    return found
+
+
+def is_shell_name(word, cwd):
+    """Whether the shell knows this command: a PowerShell alias or cmdlet, a
+    Bash builtin, a program on the PATH or a script path."""
+    if SHELL_PATH.match(word):
+        return (Path(cwd) / word).exists()
+    if os.name == "nt":
+        if word.lower() in POWERSHELL_ALIASES:
+            return True
+        if re.fullmatch(r"[A-Za-z]+-[A-Za-z][A-Za-z0-9]*", word):
+            return True  # Verb-Noun cmdlet, e.g. Get-ChildItem.
+    elif word in BASH_BUILTINS:
+        return True
+    if "\\" in word or "/" in word:
+        return False
+    return on_path(word)
+
+
+def shell_route(text, keywords, defined, cwd, force="!"):
+    """The shell command in a line typed in the Python or Ruby tab, or None when the
+    line belongs to the language. Like Tcl's unknown: code and names defined in
+    the console stay in the language; a known command of the shell goes there.
+    A leading force character always sends the line to the shell: "!" in
+    Python (as IPython and Yosys), "." in Ruby (as Pry; "!" is negation there)."""
+    stripped = text.strip()
+    if not stripped or "\n" in stripped:
+        return None
+    # ".\\script.ps1" and "../tool" are paths, not the "." prefix.
+    if stripped.startswith(force) and not (force == "." and stripped[1:2] in (".", "/", "\\")):
+        return stripped[1:].strip() or None
+    match = SHELL_WORD.match(stripped)
+    if not match:
+        return None
+    word = match.group(0)
+    follow = stripped[len(word):]
+    if follow and not follow[0].isspace():
+        return None
+    if LANGUAGE_FOLLOW.match(follow):
+        return None
+    if not SHELL_PATH.match(word):
+        head = re.match(r"\w+", word).group(0)
+        if head in keywords or word.lower() in SHELL_EXCLUDED:
+            return None
+        if re.fullmatch(r"[A-Za-z_]\w*", head) and defined(head):
+            return None
+    return stripped if is_shell_name(word, cwd) else None
+
+
 def shell_program(marker):
     """Crear una sesión persistente de PowerShell o Bash."""
     if os.name == "nt":
@@ -403,7 +502,12 @@ while ($null -ne ($__pc_line = [Console]::ReadLine())) {
             [Convert]::FromBase64String($__pc_line)
         )
 
-        Invoke-Expression $__pc_cmd 2>&1 |
+        # Dot-sourced so variables persist; 2>&1 brings native stderr and
+        # PowerShell errors (git's "fatal: ...", missing paths) to the output.
+        . ([scriptblock]::Create($__pc_cmd)) 2>&1 |
+            ForEach-Object {
+                if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
+            } |
             Out-String -Stream |
             ForEach-Object {
                 [Console]::WriteLine($_)
@@ -446,7 +550,7 @@ while ($null -ne ($__pc_line = [Console]::ReadLine())) {
     bootstrap = r"""
 while IFS= read -r __pc_line; do
     __pc_cmd=$(printf '%s' "$__pc_line" | base64 --decode)
-    eval "$__pc_cmd" </dev/null
+    eval "$__pc_cmd" </dev/null 2>&1
     printf '\n__MARKER__'
     printf '%s' "$PWD" | base64 | tr -d '\n'
     printf '\n'
@@ -528,10 +632,9 @@ class PocketConsole:
         self.tabs = pya.QTabWidget(body)
         outer.addWidget(self.tabs, 1)
 
-        self.create_tab(PYTHON, "Python", self.execute_python, "py >>")
+        self.create_tab(PYTHON, "Python", self.execute_python, PROMPT)
         if self.ruby_interpreter is not None:
-            self.create_tab(RUBY, "Ruby", self.execute_ruby, "rb >>")
-        self.create_tab(SHELL, self.shell_name, self.execute_shell, "")
+            self.create_tab(RUBY, "Ruby", self.execute_ruby, PROMPT)
 
         self.dock.setWidget(body)
 
@@ -608,12 +711,13 @@ class PocketConsole:
         self.dock.installEventFilter(self.wake_filter)
 
         self.write(PYTHON, "Python ready. help | merge | boxify | stretch | run('file.py') | restart")
-        self.write(SHELL, self.shell_name + " — " + self.cwd)
+        self.write(PYTHON, self.shell_name + " commands (git, dir, cd...) run here too; a leading ! forces one.")
 
         self.update_shell_prompt()
         status_tab = PYTHON
         if RUBY in self.entries:
-            self.write(RUBY, "Ruby ready. fit | mw | view | run('file.rb')")
+            self.write(RUBY, "Ruby ready. fit | mw | view | run('file.rb') | " + self.shell_name
+                       + " commands too; a leading . forces one")
         try:
             self.write(status_tab, self.bind_fit())
         except Exception as exc:
@@ -814,25 +918,19 @@ class PocketConsole:
             lambda n=index: self.outputs[n].clear(),
         )
 
-        if index == SHELL:
-            entry.setMinimumWidth(100)
-            if os.name == "nt":
-                keys["tab"] = self.complete_powershell
-                keys["backtab"] = lambda: self.complete_powershell(-1)
-            self.add_shortcut(
-                entry,
-                "Ctrl+Shift+C",
-                self.stop_shell,
-            )
-
-        elif index == PYTHON:
-            keys["tab"] = self.complete_pdk
-            keys["backtab"] = lambda: self.complete_pdk(-1)
-            entry.setToolTip("help: help | Tab / Shift+Tab: complete editing commands, restart and PDK (experimental)"
-                             " | Shift+Enter: new line")
+        # Both consoles also run shell commands; Ctrl+Shift+C ends that session.
+        self.add_shortcut(entry, "Ctrl+Shift+C", self.stop_shell)
+        if index == PYTHON:
+            keys["tab"] = self.complete_python
+            keys["backtab"] = lambda: self.complete_python(-1)
+            entry.setToolTip("help: help | Tab / Shift+Tab: complete editing commands, restart, PDK and shell"
+                             " commands | Shift+Enter: new line | Ctrl+Shift+C: end the shell session")
 
         elif index == RUBY:
-            entry.setToolTip("run('file.rb') | fit | ↑/↓: history | Ctrl+L: clear | Shift+Enter: new line")
+            keys["tab"] = lambda: self.complete_shell(RUBY)
+            keys["backtab"] = lambda: self.complete_shell(RUBY, -1)
+            entry.setToolTip("run('file.rb') | fit | ↑/↓: history | Ctrl+L: clear | Shift+Enter: new line"
+                             " | Tab: complete shell commands | Ctrl+Shift+C: end the shell session")
 
         key_filter = ConsoleInputKeys(entry, keys, self.dock)
         self.click_focus_filters.append(key_filter)
@@ -853,6 +951,11 @@ class PocketConsole:
 
     def write(self, index, text):
         """Añadir al historial y desplazar hasta el final."""
+        if index not in self.outputs:
+            # Shell output belongs to the console that sent the command.
+            index = getattr(self, "shell_owner", PYTHON)
+            if index not in self.outputs:
+                index = PYTHON
         output = self.outputs[index]
 
         output.append(
@@ -1162,7 +1265,7 @@ class PocketConsole:
         return self.dispatch_pdk(command)
 
     def show_help(self):
-        print("Editing commands (on their own in py >>):")
+        print("Editing commands (on their own in the Python tab):")
         for name, description in pocket_edit.HELP:
             print("  " + name.ljust(20) + description)
         print("A = first click; B = second click with Shift. Same layer and editable cell.")
@@ -1302,7 +1405,7 @@ class PocketConsole:
                          choice=0 if direction > 0 else len(matches) - 1)
             self.pdk_completion_cache = cache
             if len(matches) > 1:
-                self.write(PYTHON, "Opciones: " + " | ".join(matches))
+                self.write(PYTHON, "Options: " + " | ".join(matches))
         replacement = cache["matches"][cache["choice"]]
         suffix = cache["original"][cache["end"]:]
         if not suffix:
@@ -1314,12 +1417,14 @@ class PocketConsole:
         cache.update(shown=shown, cursor=cursor)
 
     def run_command(self, command):
-        """Run a bindkey command as if typed in py >>, keeping the user's input."""
+        """Run a bindkey command as if typed in the Python tab, keeping the user's input."""
         if self.python_busy or self.more or self.restart_pending:
             raise RuntimeError("Finish the pending Python block or y/n question in the console first.")
-        return self.execute_python(command)
+        # Like Tcl's unknown, shell fallback is for typed lines only: a bound
+        # command is Python or a Pocket command, never a program by accident.
+        return self.execute_python(command, interactive=False)
 
-    def execute_python(self, command=None):
+    def execute_python(self, command=None, interactive=True):
         if self.python_busy:
             return None
 
@@ -1334,7 +1439,7 @@ class PocketConsole:
         self.write(
             PYTHON,
             echo("... " if self.more else "restart [y/n] >> "
-                 if self.restart_pending else "py >> ", command),
+                 if self.restart_pending else PROMPT + " ", command),
         )
 
         stream = io.StringIO()
@@ -1360,7 +1465,10 @@ class PocketConsole:
                     elif block and not self.restart_pending:
                         self.run_block(command)
                     elif not self.dispatch_console(command):
-                        if block:
+                        shell = self.shell_command(PYTHON, command) if interactive else None
+                        if shell is not None:
+                            self.run_shell(PYTHON, shell)
+                        elif block:
                             self.run_block(command)
                         else:
                             self.more = self.console.push(command)
@@ -1386,7 +1494,7 @@ class PocketConsole:
             self.write(PYTHON, output)
 
         self.prompts[PYTHON].setText(orange_prompt(
-            "..." if self.more else "restart [y/n] >>" if self.restart_pending else "py >>"
+            "..." if self.more else "restart [y/n] >>" if self.restart_pending else PROMPT
         ))
         return output
 
@@ -1424,10 +1532,15 @@ class PocketConsole:
 
         self.entries[index].clear()
         self.remember(index, command)
-        self.write(index, echo("rb >> ", command))
+        self.write(index, echo(PROMPT + " ", command))
 
         if command.strip() == "clear":
             self.outputs[index].clear()
+            return
+
+        shell = self.shell_command(RUBY, command)
+        if shell is not None:
+            self.run_shell(RUBY, shell)
             return
 
         encoded_command = base64.b64encode(
@@ -1503,21 +1616,29 @@ end
             self.ruby_busy = False
 
     def update_shell_prompt(self, location=None):
+        """The shell's working directory, shared by Python and Ruby, in the title."""
         location = str(location or self.cwd)
-        prefix = "PS " if os.name == "nt" else ""
+        self.dock.setWindowTitle("Pocket Console " + VERSION + " — " + location)
 
-        self.prompts[SHELL].setText(
-            orange_prompt(prefix + location + " >>")
-        )
+    def ruby_defined(self, name):
+        """Whether a name means something in the Ruby console (variable,
+        method, constant...)."""
+        if self.ruby_interpreter is None:
+            return False
+        try:
+            kind = self.ruby_interpreter.eval_expr(
+                "$pocket_console_ruby_binding.eval('defined?(%s)').to_s" % name)
+            if isinstance(kind, bytes):  # Ruby strings may arrive as bytes.
+                kind = kind.decode("utf-8", "replace")
+            return bool(kind)
+        except Exception:
+            return True  # When in doubt the line stays Ruby.
 
-        self.entries[SHELL].setToolTip(
-            location
-            + "\nTab / Shift+Tab: complete"
-            + "\nShift+Enter: new line"
-            + "\n↑/↓: history"
-            + "\nCtrl+L: clear"
-            + "\nCtrl+Shift+C: end session"
-        )
+    def shell_command(self, language, command):
+        """The shell command in a line of the Python or Ruby tab, or None."""
+        if language == RUBY:
+            return shell_route(command, RUBY_KEYWORDS, self.ruby_defined, self.cwd, force=".")
+        return shell_route(command, PYTHON_KEYWORDS, lambda name: name in self.namespace, self.cwd)
 
     def start_shell(self):
         options = (
@@ -1585,38 +1706,18 @@ end
         self.proc.stdin.flush()
         self.shell_busy = True
 
-    def execute_shell(self):
+    def run_shell(self, owner, command):
+        """Send a command to the shell session; its output goes to owner."""
         self.completion_cache = None
         if self.shell_busy:
-            self.write(
-                SHELL,
-                "A command is running. "
-                "Ctrl+Shift+C ends the session.",
-            )
+            self.write(owner, "A shell command is running. Ctrl+Shift+C ends the session.")
             return
-
-        command = qt_value(self.entries[SHELL], "text")
-
-        if not command.strip():
-            return
-
-        self.entries[SHELL].clear()
-        self.remember(SHELL, command)
-
-        if command.strip().lower() in ("clear", "cls"):
-            self.outputs[SHELL].clear()
-            return
-
-        # Copiar el comando al historial superior.
-        # El campo de entrada permanece vacío y fijo abajo.
-        self.write(SHELL, echo(self.cwd + "> ", command, ">> "))
-
+        self.shell_owner = owner
         try:
             self.send_shell(command)
-
         except Exception:
             self.shell_busy = False
-            self.write(SHELL, traceback.format_exc())
+            self.write(owner, traceback.format_exc())
 
     def apply_completion(self, direction):
         cache = self.completion_cache
@@ -1645,28 +1746,54 @@ end
 
         cursor = cache["start"] + utf16_length(replacement)
 
-        self.entries[SHELL].setText(text)
-        self.entries[SHELL].setCursorPosition(cursor)
+        entry = self.entries[self.completion_owner]
+        entry.setText(text)
+        entry.setCursorPosition(cursor)
 
         cache["shown"] = text
         cache["cursor"] = cursor
 
-    def complete_powershell(self, direction=1):
+    def complete_python(self, direction=1):
+        """Tab in the Python tab: shell commands complete through PowerShell, the rest
+        (editing commands, restart, PDK) as before."""
+        if not self.more and self.complete_shell(PYTHON, direction):
+            return
+        self.complete_pdk(direction)
+
+    def complete_shell(self, owner, direction=1):
+        """Complete a shell command typed in owner; False when the line is not one."""
+        text = str(qt_value(self.entries[owner], "text"))
+        cache = self.completion_cache
+        continuing = (cache and cache.get("owner") == owner and text == cache["shown"])
+        if not continuing and self.shell_command(owner, text) is None:
+            return False
+        self.complete_powershell(direction, owner)
+        return True
+
+    def complete_powershell(self, direction=1, owner=PYTHON):
         if os.name != "nt" or self.shell_busy:
             return
 
-        entry = self.entries[SHELL]
-        text = str(qt_value(entry, "text"))
-        cursor = int(qt_value(entry, "cursorPosition"))
+        entry = self.entries[owner]
+        self.completion_owner = owner
+        full_text = str(qt_value(entry, "text"))
+        full_cursor = int(qt_value(entry, "cursorPosition"))
+        # "!" forces the shell; PowerShell completes the text after it.
+        offset = len(full_text) - len(full_text.lstrip())
+        if full_text[offset:offset + 1] == "!":
+            offset += 1
+        text = full_text[offset:]
+        cursor = max(0, full_cursor - utf16_length(full_text[:offset]))
 
         cache = self.completion_cache
 
         # Pulsaciones sucesivas recorren las mismas alternativas.
         if (
             cache
-            and text == cache["shown"]
-            and cursor == cache["cursor"]
+            and full_text == cache["shown"]
+            and full_cursor == cache["cursor"]
             and self.cwd == cache["cwd"]
+            and cache.get("owner") == owner
         ):
             self.apply_completion(direction)
             return
@@ -1674,9 +1801,11 @@ end
         self.completion_cache = None
 
         request = {
-            "original": text,
-            "cursor": cursor,
+            "original": full_text,
+            "cursor": full_cursor,
             "direction": direction,
+            "offset": utf16_length(full_text[:offset]),
+            "owner": owner,
         }
 
         # Transportar el texto sin problemas de comillas o caracteres especiales.
@@ -1738,7 +1867,7 @@ end
         except Exception:
             self.shell_busy = False
             self.completion_pending = None
-            self.write(SHELL, traceback.format_exc())
+            self.write(owner, traceback.format_exc())
 
     def enqueue_event(self, kind, value):
         self.events.put((kind, value))
@@ -1770,7 +1899,7 @@ end
                         if request is None:
                             continue
 
-                        entry = self.entries[SHELL]
+                        entry = self.entries[request["owner"]]
 
                         # No sobrescribir si escribiste mientras llegaba la respuesta.
                         if (
@@ -1784,7 +1913,7 @@ end
                         if isinstance(matches, str):
                             matches = [matches]
 
-                        start = int(data["start"])
+                        start = int(data["start"]) + request["offset"]
                         length = int(data["length"])
 
                         if (
@@ -1803,6 +1932,7 @@ end
                             "shown": request["original"],
                             "cursor": request["cursor"],
                             "cwd": self.cwd,
+                            "owner": request["owner"],
                         }
 
                         self.apply_completion(request["direction"])

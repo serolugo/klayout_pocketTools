@@ -5,7 +5,9 @@ import json
 import os
 from pathlib import Path
 import runpy
+import shutil
 import sys
+import tempfile
 import time
 import traceback
 import unittest
@@ -432,7 +434,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertEqual(console.namespace["hits"], [1])
             self.assertEqual(edit.value(console.entries["python"], "text"), "typing")
             self.assertTrue(all(s.is_box() for s in self.cell.shapes(self.layer).each()))
-            self.assertIn("py >> boxify", edit.value(console.outputs["python"], "toPlainText"))
+            self.assertIn("klayout>> boxify", edit.value(console.outputs["python"], "toPlainText"))
             # A pending multiline block is never fed a bindkey command.
             console.entries["python"].setText("for i in range(2):")
             console.execute_python()
@@ -784,7 +786,7 @@ class ReleaseChecks(unittest.TestCase):
         self.assertEqual(entry.height, fixed)
         self.assertFalse(edit.value(lines, "isVisible"))
         output = edit.value(console.outputs["python"], "toPlainText")
-        self.assertIn("py >> total = 0\n  ... for i in range(4):", output)
+        self.assertIn("klayout>> total = 0\n      ... for i in range(4):", output)
         self.assertTrue(output.rstrip().endswith("6"), output[-200:])
         # Up on the first line recalls the block; inside it, Up moves the cursor.
         key(pya.Qt.Key_Up)
@@ -831,8 +833,97 @@ class ReleaseChecks(unittest.TestCase):
             console.entries["ruby"].setText("a = 2\nb = a * 3\nb")
             console.execute_ruby()
             ruby = edit.value(console.outputs["ruby"], "toPlainText")
-            self.assertIn("rb >> a = 2\n  ... b = a * 3", ruby)
+            self.assertIn("klayout>> a = 2\n      ... b = a * 3", ruby)
             self.assertIn("=> 6", ruby)
+
+    def test_console_shell_commands_in_python_and_ruby(self):
+        runpy.run_path(str(ROOT / "pymacros/pocket_console.py"))
+        console = pya._pocket_console_v1
+        mw.show()
+        app.process_events()
+
+        def output(tab):
+            return edit.value(console.outputs[tab], "toPlainText")
+
+        def wait_for(tab, text):
+            # The output line itself, not the echoed command that contains it;
+            # a Path matches a line naming the same directory.
+            def found():
+                lines = [line.strip() for line in output(tab).split("\n")]
+                if isinstance(text, Path):
+                    return any(line and Path(line) == text for line in lines)
+                return text in lines if not text.startswith("klayout>>") else text in output(tab)
+            deadline = time.time() + 20
+            while not found() and time.time() < deadline:
+                app.process_events()
+                time.sleep(0.02)
+            while console.shell_busy and time.time() < deadline:
+                app.process_events()
+                time.sleep(0.02)
+            self.assertTrue(found(), output(tab)[-300:])
+
+        try:
+            self.assertNotIn("shell", console.pages)
+            # Bound commands (bindkeys, search bar) never fall back to the shell.
+            console.run_command("echo pocket-not-shell")
+            self.assertIsNone(console.proc)
+            self.assertIn("SyntaxError", output("python"))
+            start = Path(tempfile.mkdtemp(prefix="pocket-shell-"))
+            (start / "inner").mkdir()
+            console.cwd = str(start)
+            # A shell command typed in py >> runs in the shell; output stays in Python.
+            console.execute_python("echo pocket-shell-python")
+            wait_for("python", "pocket-shell-python")
+            self.assertIn("klayout>> echo pocket-shell-python", output("python"))
+            # Errors on stderr come back too (git outside a repository).
+            if shutil.which("git"):
+                console.execute_python("git status")
+                wait_for("python", "fatal: not a git repository (or any of the parent directories): .git")
+            console.execute_python("Get-Item missing-pocket-path")
+            deadline = time.time() + 20
+            while "missing-pocket-path' because it does not exist" not in output("python") and time.time() < deadline:
+                app.process_events()
+                time.sleep(0.02)
+            self.assertIn("because it does not exist", output("python"))
+            # cd moves the shell, and Python follows it.
+            console.execute_python("cd inner")
+            wait_for("python", "klayout>> cd inner")
+            self.assertEqual(Path(console.cwd), start / "inner")
+            console.execute_python("import os; here = os.getcwd()")
+            self.assertEqual(Path(console.namespace["here"]), start / "inner")
+            title = edit.value(console.dock, "windowTitle")
+            self.assertEqual(Path(title.split(" — ", 1)[1]), start / "inner", (os.name, console.shell_name, title))
+            # Code and names defined in Python stay in Python.
+            console.execute_python("ls = 5")
+            console.execute_python("ls - 1")
+            self.assertTrue(output("python").rstrip().endswith("4"), output("python")[-200:])
+            # "!" forces the shell.
+            console.execute_python("!Write-Output forced-shell")
+            wait_for("python", "forced-shell")
+            if "ruby" in console.entries:
+                console.entries["ruby"].setText("echo pocket-shell-ruby")
+                console.execute_ruby()
+                wait_for("ruby", "pocket-shell-ruby")
+                console.entries["ruby"].setText("pwd")
+                console.execute_ruby()
+                wait_for("ruby", start / "inner")
+                self.assertNotIn("NameError", output("ruby"))
+                self.assertNotIn("pocket-shell-ruby", output("python"))
+                # "." forces the shell in Ruby; "!" stays Ruby negation.
+                console.entries["ruby"].setText(".Write-Output dot-forced")
+                console.execute_ruby()
+                wait_for("ruby", "dot-forced")
+                console.entries["ruby"].setText("!nil")
+                console.execute_ruby()
+                self.assertIn("=> true", output("ruby"))
+                console.entries["ruby"].setText("puts 6 * 7")
+                console.execute_ruby()
+                self.assertIn("42", output("ruby"))
+                self.assertEqual(Path(console.cwd), start / "inner")
+        finally:
+            console.stop_shell()
+            console.timer.stop()
+            console.dock.hide()
 
     def test_console_menu_dispatch_multiline_and_version(self):
         namespace = runpy.run_path(str(ROOT / "pymacros/pocket_console.py"))
@@ -910,7 +1001,8 @@ class ReleaseChecks(unittest.TestCase):
         console = pya._pocket_console_v1
         if ruby is not None:
             self.assertTrue(mw.menu().is_valid("pocket_tools.themes"))
-        expected = ["Python"] + (["Ruby"] if ruby is not None else []) + [console.shell_name]
+        # The shell lives inside Python and Ruby: no tab of its own.
+        expected = ["Python"] + (["Ruby"] if ruby is not None else [])
         self.assertEqual([console.tabs.tabText(i) for i in range(console.tabs.count)], expected)
         self.assertEqual(console.tabs.currentIndex, 0)
         console.timer.stop()
