@@ -972,6 +972,7 @@ class ReleaseChecks(unittest.TestCase):
         self.view.switch_mode("select")
         console.poll()
         self.assertTrue(console.partial_notice.hidden)
+        # Hiding every console empties the dock.
         for action in console.console_actions.values():
             action.trigger()
         self.assertEqual(console.tabs.count, 0)

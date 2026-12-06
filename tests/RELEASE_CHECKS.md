@@ -1,4 +1,4 @@
-# Pocket Tools 1.2.1 — checks before tagging
+# Pocket Tools 1.2.2 — checks before tagging
 
 Last run on 5 December 2026 on Windows with KLayout 0.30.13:
 
@@ -38,6 +38,22 @@ temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
   and bring it back. Themes and Consoles coexist in both load orders; reloading
   the console keeps Themes.
 - Layer search: existing native integration suite.
+- Activity log (6 December 2026): `test_activity_log.py` in an offscreen
+  KLayout (editing mode). Menu actions are logged by their QAction (as keys
+  and toolbar buttons trigger them) with the menu path and checked state;
+  edits by their Undo name, not again on Undo; the cell shown, selections,
+  status bar messages and console commands; menus added later are hooked by
+  the next scan; files older than 14 days are pruned and today's file has
+  every entry. New entries are echoed, dimmed, in the console in front
+  (Python or Ruby), not in the other; console commands are not echoed again;
+  Consoles → Show Log turns the echo off while recording goes on; `log('python
+  box')` lists only lines with every word.
+- Read only and editable (6 December 2026): same run. File → Make Read Only
+  sits after Refresh, leaves the Box tool for Select, disables KLayout's
+  Edit → Delete for the view, makes boxify refuse and logs a mode entry; a new
+  view starts editable and each view keeps its state; Make Editable restores
+  the menus; dispose gives every view its edits back and removes the item. The
+  viewer-mode restart is not run (it would restart KLayout).
 - Clean removal (6 December 2026): `test_clean_uninstall.py` installs the
   package in a temporary `KLAYOUT_HOME` whose `klayoutrc` holds the Solarized
   Dark canvas color left by older versions, starts KLayout (offscreen GUI) and
@@ -132,7 +148,7 @@ temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
   and the cached PATH lookups.
 - All user-facing text is in English (console, editing commands, bindkeys,
   layer search, settings search and PDK messages); assertions follow it.
-- Pocket Console version and `grain.xml` match: 1.2.1.
+- Pocket Console version and `grain.xml` match: 1.2.2.
 - Manager regression: existing tests. Only user-facing messages changed in
   `pocket_pdk.py` and `pocket_sky130.py` (translated to English).
 
@@ -141,7 +157,7 @@ startup test because the installation it expects is not available. The Windows
 junction tests do pass. This does not validate the SKY130 PCells or their
 dependencies; the manager is still experimental.
 
-## Pending in the visible Windows interface before creating v1.2.1
+## Pending in the visible Windows interface before creating v1.2.2
 
 - Normal start from Salt: check how the themes and search bars look at the
   usual display scaling.

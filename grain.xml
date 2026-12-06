@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <salt-grain>
   <name>PocketTools</name>
-  <version>1.2.1</version>
+  <version>1.2.2</version>
   <api-version>0.30.12</api-version>
   <title>Pocket Tools</title>
   <doc>Everyday tools for KLayout: themes, Python and Ruby consoles that also run shell commands, layer search and layer presets, a search bar for every command and setting (Ctrl+Shift+P), configurable bindkeys and quick editing commands (merge, boxify, stretch, move and boolean operations). The PDK manager is experimental. See the README for details.</doc>

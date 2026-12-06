@@ -31,6 +31,9 @@ def editable_context(view):
     layout, cell = cv.layout(), cv.cell
     if not value(view, "is_editable") or not value(layout, "is_editable"):
         raise ValueError("The layout is read-only.")
+    import pocket_edit_mode
+    if pocket_edit_mode.is_read_only(view):
+        raise ValueError("The layout view is read only (File > Make Editable).")
     if cell.is_locked() or cell.is_library_cell() or cell.is_pcell_variant():
         raise ValueError("The active cell is not editable (locked, library or PCell).")
     return cv, layout, cell

@@ -28,15 +28,18 @@ import pya
 
 import pocket_pdk
 import pocket_edit
+import pocket_log
+import pocket_edit_mode
 
 
 RUBY = "ruby"
 PYTHON = "python"
 SHELL = "shell"
+LOG = "log"
 PROMPT_COLOR = "#E5A044"
 # One prompt for both tabs; the tab says whether it is Python or Ruby.
 PROMPT = "klayout>>"
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 RESTART_SESSION = "pocket-restart-session.lys"
 # A restored session leaves a maximized window drawn at its normal size, so
 # restart also records the real window placement and reapplies it afterwards.
@@ -701,6 +704,7 @@ class PocketConsole:
             "install_pdk": lambda name: self.pdk("install", name),
             "bind_fit": self.bind_fit,
             "clear": self.outputs[PYTHON].clear,
+            "log": self.show_log_lines,
         }
 
         self.console = code.InteractiveConsole(self.namespace)
@@ -723,7 +727,16 @@ class PocketConsole:
         except Exception as exc:
             self.write(status_tab, "Could not assign F: " + str(exc))
         self.dock.show()
+        self.show_log = True
         self.install_console_menu()
+        # The activity log is echoed in the console in front.
+        activity = pocket_log.collector()
+        if activity is not None:
+            activity.listeners.append(self.log_entry)
+        # File > Make Editable restarts a viewer-mode KLayout in editing mode.
+        edit_mode = pocket_edit_mode.controller()
+        if edit_mode is not None:
+            edit_mode.restart = lambda: self.restart_klayout(editable=True)
         self.visibility_check = pya.QTimer(self.dock)
         self.visibility_check.setSingleShot(True)
         self.visibility_check.timeout = self.sync_console_visibility
@@ -790,6 +803,18 @@ class PocketConsole:
             action.on_triggered = lambda key=key: self.toggle_console(key)
             menu.insert_item(branch + ".end", key, action)
             self.console_actions[key] = action
+        menu.insert_separator(branch + ".end", "log_separator")
+        # The log is always recorded; this only shows it in the console.
+        self.log_action = pya.Action()
+        self.log_action.title = "Show Log"
+        self.log_action.checkable = True
+        self.log_action.checked = self.show_log
+        self.log_action.on_triggered = self.toggle_log
+        menu.insert_item(branch + ".end", LOG, self.log_action)
+        self.log_folder_action = pya.Action()
+        self.log_folder_action.title = "Open Log Folder"
+        self.log_folder_action.on_triggered = self.open_log_folder
+        menu.insert_item(branch + ".end", "log_folder", self.log_folder_action)
 
     def toggle_console(self, key):
         current = qt_value(self.tabs, "currentWidget")
@@ -938,6 +963,50 @@ class PocketConsole:
         self.pages[index] = page
         self.tab_titles[index] = title
 
+    def toggle_log(self):
+        self.show_log = self.log_action.is_checked()
+        if self.show_log:
+            self.write_log(self.current_console(), "Log shown here; log('text') lists earlier lines.")
+
+    def current_console(self):
+        """The console tab in front (Python when the dock is closed)."""
+        current = qt_value(self.tabs, "currentWidget")
+        for key, page in self.pages.items():
+            if page is current and key in self.outputs:
+                return key
+        return PYTHON
+
+    def write_log(self, index, line):
+        """A log line, dimmed so it stands apart from commands and results."""
+        output = self.outputs[index]
+        bar = qt_value(output, "verticalScrollBar")
+        # Follow new lines only when already at the end (not while reading).
+        at_end = qt_value(bar, "value") >= qt_value(bar, "maximum") - 4
+        output.append('<pre style="margin:0; white-space:pre-wrap; color:%s;">%s</pre>'
+                      % (contrast_color(0.55), html.escape(line)))
+        if at_end:
+            bar.setValue(qt_value(bar, "maximum"))
+
+    def log_entry(self, entry):
+        # Commands typed in the consoles are already there.
+        if not self.show_log or entry[1] in self.outputs:
+            return
+        self.write_log(self.current_console(), pocket_log.format_entry(entry))
+
+    def show_log_lines(self, text="", count=40):
+        """log('box'): the last lines of the activity log with every word."""
+        activity = getattr(pya, "_pocket_log", None)
+        words = str(text).lower().split()
+        lines = [pocket_log.format_entry(entry) for entry in (activity.entries if activity is not None else ())]
+        shown = [line for line in lines if all(word in line.lower() for word in words)][-int(count):]
+        print("\n".join(shown) if shown else "No log lines match.")
+        print("Full log: " + str(pocket_log.folder()))
+
+    def open_log_folder(self):
+        target = pocket_log.folder()
+        target.mkdir(parents=True, exist_ok=True)
+        pya.QDesktopServices.openUrl(pya.QUrl.fromLocalFile(str(target)))
+
     def add_shortcut(self, widget, sequence, callback):
         shortcut = pya.QShortcut(
             pya.QKeySequence(sequence),
@@ -967,6 +1036,9 @@ class PocketConsole:
 
     def remember(self, index, command):
         history = self.histories[index]
+        log = getattr(pya, "_pocket_log", None)
+        if log is not None and command.strip():
+            log.record(index, command)
 
         if command.strip():
             if not history or history[-1] != command:
@@ -1145,7 +1217,7 @@ class PocketConsole:
         self.restart_pending = True
         print("Restart KLayout now? [y/n]\nKLayout will ask about unsaved changes.")
 
-    def restart_klayout(self):
+    def restart_klayout(self, editable=None):
         if self.pdk_installing or self.shell_busy:
             print("[WAIT] Let the running operation finish before restarting.")
             return
@@ -1154,7 +1226,7 @@ class PocketConsole:
         if not Path(executable).is_file():
             raise RuntimeError("The KLayout executable was not found.")
         arguments = [executable]
-        if app.is_editable():
+        if app.is_editable() if editable is None else editable:
             arguments.append("-e")
         # Closing destroys the views, so record the session first.
         session = self.save_restart_session()
@@ -1270,6 +1342,7 @@ class PocketConsole:
         print("restart             Restart KLayout (y/n) and reopen the open layouts")
         print("Bindkeys: M Move | K Ruler | S Stretch | E Setup; change them or add commands in Pocket Tools > Bindkeys…")
         print("Plain Python: pya, mw, view(), cv(), fit(), run('file.py'), clear()")
+        print("log('words')        Last activity log lines with every word (Consoles > Show Log)")
         print("PDK: Work in progress - experimental, not recommended for now.")
         self.execute_pdk_command()
 
@@ -2113,6 +2186,11 @@ if previous is not None:
         )
 
     previous.timer.stop()
+    # The old console stops following the activity log.
+    activity = getattr(pya, "_pocket_log", None)
+    if activity is not None:
+        activity.listeners = [listener for listener in activity.listeners
+                              if getattr(listener, "__self__", None) is not previous]
     # Hiding the dock would re-sync the menu of the old console.
     for name in ("visibility_check", "window_restore"):
         timer = getattr(previous, name, None)

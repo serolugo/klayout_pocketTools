@@ -1,4 +1,4 @@
-# Pocket Tools 1.2.1
+# Pocket Tools 1.2.2
 
 Themes, consoles, layer search, editing commands and bindkeys for KLayout 0.30.12.
 
@@ -36,6 +36,10 @@ profile (below) changes KLayout's key bindings on purpose and is not undone.
 - **Pocket Tools → Consoles:** show or hide Python and Ruby independently.
   Python opens first. If you hide every console, restore the dock by enabling
   any console from this menu. Hiding a tab preserves its session and history.
+- **Activity log**, shown in the console in front: what happens in the
+  session, as in the command logs of commercial EDA tools. See below.
+- **File → Make Read Only / Make Editable**: turn editing off and on for the
+  current layout view. See below.
 - **Shell inside Python and Ruby**, as in EDA tools that mix Tcl and the shell:
   a line whose first word is a shell command (`git status`, `ls -la`, `dir`,
   `cd ..`, `Get-ChildItem`, a program on the PATH) runs in PowerShell (Bash on
@@ -197,6 +201,41 @@ zoom and layer settings, at the same place and still maximized if it was. Layout
 reopened; if only those are open, KLayout restarts empty. The console assigns
 **F** to Fit at startup.
 
+### Activity log
+
+What happens in the session appears in the console you have in front (Python
+or Ruby), dimmed, one line each with time and kind:
+
+```
+14:03:20  cell     TOP in chip.gds
+14:03:41  action   Display › Zoom Fit
+14:04:10  select   3 objects selected
+14:04:30  python   boxify
+```
+
+It records menu and toolbar actions (also when run by their key), edits as
+they enter the Undo history, opened files and the cell shown, selections,
+technology changes, status bar messages and the commands typed in the Python
+and Ruby tabs (recorded, not echoed again). **Pocket Tools → Consoles → Show
+Log** turns the echo off and on; logging always runs. In the Python console,
+`log('words')` lists the last lines that have every word (`log('edit')`,
+`log('python box')`). Each day is appended to `klayout-<date>.log` in
+`pocket-logs` in KLayout's data folder, kept for 14 days; **Open Log Folder**
+in the same menu shows it. Two edits in a row with the same name (two moves)
+show as one line, because KLayout only exposes the name of the last edit.
+
+### Read only and editable
+
+**File → Make Read Only** turns editing off for the current layout view: the
+edit tool goes back to Select, KLayout disables its editing menus and tools for
+that view, and Pocket's edit commands (merge, boxify, stretch...) refuse to
+run. The item then reads **Make Editable** and turns editing back on. Each
+view keeps its own state; new views open editable.
+
+KLayout sets editing or viewer mode for the whole application when it starts.
+If it runs in viewer mode, **Make Editable** offers to restart it in editing
+mode, reopening the open layouts (it asks about unsaved changes first).
+
 ## Bindkeys
 
 Pocket Tools assigns one-key bindkeys at startup:
@@ -271,7 +310,7 @@ your usual display scaling, plus showing, hiding and restoring the dock in both
 floating and docked positions. These are pending manual checks before tagging,
 not confirmed defects. See the [test report](tests/RELEASE_CHECKS.md).
 
-Package and Pocket Console version: **1.2.1**. The
+Package and Pocket Console version: **1.2.2**. The
 [Salt.Mine](https://sami.klayout.org/) listing uses the summary in `grain.xml`.
-Complete the Windows checks before creating the `v1.2.1` tag.
+Complete the Windows checks before creating the `v1.2.2` tag.
 [MIT license](LICENSE); PDKs retain their own licenses.
