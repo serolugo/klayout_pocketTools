@@ -90,6 +90,9 @@ temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
   cursor; syntax errors and exceptions are reported; lines pasted into a
   pending `...` block continue it; Ruby runs a three-line block. Reloading the
   console no longer leaves the old visibility timer running.
+- Title bars (5 December 2026, visible check): Solarized Dark colors the caption
+  of the main window and the Tip dialog with the theme window color; switching
+  to Solarized Light recolors it at once (cream caption, dark title text).
 - All user-facing text is in English (console, editing commands, bindkeys,
   layer search, settings search and PDK messages); assertions follow it.
 - Pocket Console version and `grain.xml` match: 1.0.

@@ -253,6 +253,17 @@ module PocketThemes
   DARK_THEMES = %w[dark graphite solarized_dark].freeze
   # DWMWA_USE_IMMERSIVE_DARK_MODE: 20 on Windows 10 20H1+/11, 19 on older builds.
   DWM_DARK_MODE = [20, 19].freeze
+  # Windows 11 (build 22000+): border, caption and title text colors. Older
+  # builds reject them and keep only the dark/light mode above.
+  DWM_BORDER_COLOR = 34
+  DWM_CAPTION_COLOR = 35
+  DWM_TEXT_COLOR = 36
+
+  # "#rrggbb" as a Win32 COLORREF (0x00BBGGRR), packed for DwmSetWindowAttribute.
+  def self.colorref(hex)
+    red, green, blue = hex.delete("#").scan(/../).map { |pair| pair.to_i(16) }
+    [red | (green << 8) | (blue << 16)].pack("L")
+  end
 
   # Qt 5 leaves the native title bar and border light even in Windows dark
   # mode, so ask DWM directly. Returns nil off Windows or without Fiddle.
@@ -271,19 +282,27 @@ module PocketThemes
     @dwm_set_attribute = false
   end
 
-  # Dark or light title bars on every visible window; windows opened later
-  # (Setup, Reader Options...) are picked up by the refresh timer.
+  # Title bars in the theme colors on every visible window; windows opened
+  # later (Setup, Reader Options...) are picked up by the refresh timer.
   def self.style_title_bars
     function = dwm_set_attribute
-    return unless function
+    return unless function && @title_theme
     @title_bars ||= {}
-    value = [@dark_title_bar ? 1 : 0].pack("l")
+    colors = THEMES.fetch(@title_theme)
+    mode = [DARK_THEMES.include?(@title_theme) ? 1 : 0].pack("l")
+    custom = {
+      DWM_CAPTION_COLOR => colorref(colors[:window]),
+      DWM_TEXT_COLOR => colorref(colors[:text]),
+      DWM_BORDER_COLOR => colorref(colors[:window])
+    }
     RBA::QApplication.topLevelWidgets.each do |widget|
       next unless widget.isVisible
       handle = widget.winId.to_i
-      next if handle.zero? || @title_bars[handle] == @dark_title_bar
-      DWM_DARK_MODE.find { |attribute| function.call(handle, attribute, value, value.bytesize).zero? }
-      @title_bars[handle] = @dark_title_bar
+      next if handle.zero? || @title_bars[handle] == @title_theme
+      # The dark mode still matters: it picks light or dark caption buttons.
+      DWM_DARK_MODE.find { |attribute| function.call(handle, attribute, mode, mode.bytesize).zero? }
+      custom.each { |attribute, value| function.call(handle, attribute, value, value.bytesize) }
+      @title_bars[handle] = @title_theme
     end
   rescue StandardError => e
     warn "Pocket Themes title bar: #{e.message}"
@@ -353,8 +372,8 @@ module PocketThemes
       @applied_theme = name
     end
     @drc_text_color = DARK_THEMES.include?(name) ? colors[:link] : "#0000ff"
-    if @dark_title_bar != DARK_THEMES.include?(name)
-      @dark_title_bar = DARK_THEMES.include?(name)
+    if @title_theme != name
+      @title_theme = name
       @title_bars = {}
     end
     style_title_bars
