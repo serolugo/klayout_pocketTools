@@ -27,13 +27,13 @@ try:
         pocket_pdk.status_details(data_dir, "sky130", paths, runtime=pya))
     library = pya.Library.library_by_name("skywater130", "sky130")
     if library is None:
-        raise RuntimeError("No esta registrada la biblioteca skywater130; no se puede insertar nfet.")
+        raise RuntimeError("The skywater130 library is not registered; nfet cannot be inserted.")
     layout = cv.layout()
     transistor = layout.create_cell("nfet", "skywater130", {
         "type": "sky130_fd_pr__nfet_01v8", "l": 0.15, "w": 0.42, "nf": 1,
     })
     if transistor is None:
-        raise RuntimeError("El generador nfet no devolvio una celda.")
+        raise RuntimeError("The nfet generator did not return a cell.")
     geometry = False
     for layer in layout.layer_indices():
         shapes = transistor.begin_shapes_rec(layer)
@@ -46,7 +46,7 @@ try:
         if geometry:
             break
     if not geometry:
-        raise RuntimeError("nfet no tiene geometria: una celda de error o solo texto no cumple la prueba.")
+        raise RuntimeError("nfet has no geometry: an error cell or text alone does not pass.")
     top = layout.create_cell("POCKET_SKY130_ACCEPTANCE")
     top.insert(pya.CellInstArray(transistor.cell_index(), pya.Trans()))
     report["transistor_cell"] = transistor.name

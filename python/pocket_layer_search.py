@@ -24,7 +24,7 @@ class LayerSearch(pya.QObject):
         actions = [child for child in qt_value(panel, "children")
                    if type(child).__name__.startswith("QAction")]
         if native is None or len(actions) != 3 or not all(qt_value(a, "checkable") for a in actions):
-            raise RuntimeError("El panel de capas no tiene un buscador nativo compatible.")
+            raise RuntimeError("The Layers panel has no compatible native filter.")
         super().__init__(panel)
         self.tree, self.panel, self.native, self.actions = tree, panel, native, actions
         self.view = view
@@ -49,17 +49,17 @@ class LayerSearch(pya.QObject):
         layout.addLayout(row)
         self.entry = pya.QLineEdit(self.bar)
         self.entry.setObjectName("PocketLayerSearchEntry")
-        self.entry.setPlaceholderText("Buscar capa…")
-        self.entry.setToolTip("Nombre o layer/datatype, sin distinguir mayusculas. Ejemplos: met1, 68/20. Comodines: * y ?. Esc: limpiar.")
+        self.entry.setPlaceholderText("Search layers…")
+        self.entry.setToolTip("Name or layer/datatype, case-insensitive. Examples: met1, 68/20. Wildcards: * and ?. Esc: clear.")
         self.entry.setMinimumHeight(25)
         row.addWidget(self.entry, 1)
         self.clear_button = pya.QToolButton(self.bar)
         self.clear_button.setText("×")
-        self.clear_button.setToolTip("Limpiar busqueda (Esc)")
+        self.clear_button.setToolTip("Clear search (Esc)")
         self.clear_button.setAutoRaise(True)
         row.addWidget(self.clear_button)
         self.counter = pya.QLabel(self.bar)
-        self.counter.setText("Todas las capas")
+        self.counter.setText("All layers")
         self.counter.setStyleSheet("font-size:11px; color:palette(text);")
         layout.addWidget(self.counter)
         self.bar.setStyleSheet("QFrame#PocketLayerSearch { background:palette(base); border-bottom:1px solid palette(mid); }")
@@ -159,9 +159,9 @@ class LayerSearch(pya.QObject):
             for row, parent in rows:
                 self.tree.setRowHidden(row, parent, True)
             visible = 0
-        label = f"{visible} / {total} capas" if query else f"{total} capas"
+        label = f"{visible} / {total} layers" if query else f"{total} layers"
         if query and not visible:
-            label = f"Sin coincidencias · 0 / {total} capas"
+            label = f"No matches · 0 / {total} layers"
         self.counter.setText(label)
 
     def clear(self, *args):

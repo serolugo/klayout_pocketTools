@@ -51,7 +51,7 @@ class ProgressTests(unittest.TestCase):
             self.assertEqual(copied["files"], 2)
             self.assertEqual(copied["completed"], copied["total"])
             self.assertEqual(events[-1], dict(phase="install", completed=4, total=4))
-            self.assertIn("Reinicia KLayout", message)
+            self.assertIn("Restart KLayout", message)
 
     def test_spinner_advances_without_worker_events_and_stops_at_completion(self):
         tree = ast.parse((ROOT / "pymacros/pocket_console.py").read_text(encoding="utf-8"))
@@ -70,7 +70,7 @@ class ProgressTests(unittest.TestCase):
         console.write = lambda tab, message: history.append(message)
         console.update_pdk_progress(dict(phase="extract", completed=5, total=10, files=1, total_files=2))
         self.assertIn("50%", labels[-1])
-        self.assertIn("1/2 archivos", labels[-1])
+        self.assertIn("1/2 files", labels[-1])
         self.assertEqual(values[-1], 50)
         self.assertEqual(ranges[-1], (0, 100))
         first = labels[-1]
@@ -83,7 +83,7 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(labels[-1][1:], first[1:])
         console.update_pdk_progress(dict(phase="remove", completed=3, total=6, files=3, total_files=6))
         self.assertIn("50%", labels[-1])
-        self.assertIn("3/6 elementos", labels[-1])
+        self.assertIn("3/6 items", labels[-1])
         self.assertEqual(values[-1], 50)
         console.events.put(("pdk", "Done"))
         console.poll()

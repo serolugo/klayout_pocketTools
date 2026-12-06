@@ -1,95 +1,107 @@
-# Pocket Tools 1.0 — comprobaciones antes del tag
+# Pocket Tools 1.0 — checks before tagging
 
-Ejecutado el 7 de noviembre de 2026 en Windows con KLayout 0.30.12:
+Last run on 5 December 2026 on Windows with KLayout 0.30.13:
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
 
-Resultado: **47 pruebas del runner, sin fallos, 2 omitidas**. Incluye un proceso
-aislado del mismo KLayout nativo, con interfaz Qt offscreen y `KLAYOUT_HOME`
-temporal. No modifica la configuración de la instancia principal.
+Result: **48 runner tests, 4 skipped, 2 errors**. The two errors
+(`test_pdk_progress` spinner and `test_pdk_remove` worker cleanup) come from the
+mock console lacking a `timer` attribute; they predate this release work and
+are not product failures, but should be fixed before tagging. This includes an isolated
+process of the same native KLayout, with an offscreen Qt interface and a
+temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
 
-## Comprobado automáticamente
+## Checked automatically
 
-- `boxify`: rectángulo normal, rectángulo con vértices colineales redundantes,
-  L, hueco, rombo girado y geometría de área nula. Selección mixta con polígonos,
-  Box y texto; instancias y polígonos de una subcelda se omiten. Conserva capa,
-  propiedades y geometría. Un solo Undo restaura todos los polígonos convertidos.
-- Booleanas: dos rectángulos parcialmente solapados, las cinco operaciones y
-  ambos órdenes A/B mediante `ObjectInstPath.seq`. Las diferencias cambian y
-  las simétricas conservan su resultado. Undo único restaura las dos figuras.
-  Empates permiten union/intersect/xor y rechazan ambas diferencias; intersección
-  vacía conserva originales; capas distintas e instancias/subceldas se rechazan.
-- `merge`: acción nativa Merge Shapes sobre selección, selección vacía y Undo.
-  `stretch`: modo Partial y foco en el widget `canvas`, desde la consola.
-  Aviso visible durante Partial; repetir `stretch`, escribir `move` o pulsar
-  **Volver a Move** desactiva Partial. El aviso también sigue los cambios de
-  herramienta nativa. `move` está en la ayuda y el autocompletado con Tab.
-- Dispatcher: comando registrado en historial, asignación Python con nombre
-  `merge`, bloque multilínea y ayuda con todos los comandos nuevos.
-- Consolas: orden Python → Ruby → PowerShell, Python inicial, ocultar todas,
-  recuperar Python mediante la acción del menú, conservar sesión e historial,
-  cerrar con X y recuperar. Themes y Consoles coexisten en ambos órdenes de
-  carga; recargar la consola conserva Themes.
-- Búsqueda de capas: suite existente de integración nativa.
-- Contraste DRC: panel Info nativo, descripción azul claro en Dark/Graphite/
-  Solarized Dark, restauración del azul original en Light/Solarized Light y
-  actualización automática al cambiar el contenido. Se conservan negritas,
-  rojo de errores, gris de comentarios y enlaces.
-  El color se aplica dentro de la actualización del documento, sin esperar
-  al temporizador; probado con cambios consecutivos sin procesar eventos Qt.
-  Árbol DRC real con reglas limpias, con errores y dispensadas: captura de
-  píxeles verdes en los cinco temas, selección legible y verde restaurado al
-  deseleccionar. Comprobación Qt de la corrección de texto limitada al diálogo
-  Salt, sin acceder a la red ni modificar paquetes instalados.
-- Bindkeys (5 de diciembre de 2026): M/K/S/E asignadas al iniciar y ninguna
-  otra acción conserva esas teclas. S alterna Partial/Move, K activa la regla y
-  M Move. Una tecla en conflicto (Ctrl+S) se libera y se restaura al dejar de
-  usarla. El diálogo bloquea duplicados, recorta secuencias a una tecla, guarda
-  `pocket-bindkeys.json` y recargar la macro lee la configuración sin duplicar
-  menús. Setup solo se verifica por ruta del menú: abre un diálogo modal.
-  Comandos personalizados: `boxify` y una línea Python se ejecutan en `py >>`
-  sin borrar la entrada del usuario; no se ejecutan con un bloque multilínea
-  pendiente; se rechazan sintaxis inválida, filas vacías y teclas repetidas;
-  agregar/quitar filas actualiza el menú Tools y la configuración persiste.
-- `restart` reabre los layouts: guarda una sesión antes de cerrar y la pasa con
-  `-u`; se comprobó en KLayout nativo que vuelven archivo, celda y zoom. Si se
-  cancela el cierre la sesión se borra; si solo hay layouts sin archivo, reinicia
-  sin sesión. La sesión deja la ventana marcada como maximizada pero con tamaño
-  normal; `restart` guarda la posición real y la vuelve a aplicar (normal y luego
-  maximizada). Probado con `restart` + `y` escritos en la consola: la ventana
-  nueva sale maximizada y con el diseño.
-- Buscador de Setup: queda justo a la derecha de Help y sobrevive a una
-  reconstrucción del menú. Indexa más de 100 opciones del diálogo Setup oculto,
-  sin abrirlo. Elegir "Background color" abre Setup en Display › Background y
-  resalta la opción; el campo queda vacío. Probado también a mano: lista de
-  resultados, clic y Enter con la primera coincidencia.
-- Versión de Pocket Console y `grain.xml` coinciden: 1.0.
-- Regresión del gestor: pruebas existentes; hashes SHA-256 de
-  `pocket_pdk.py`, `pocket_sky130.py` y `pocket_pdk_remove.py` sin cambios.
+- `boxify`: plain rectangle, rectangle with redundant collinear vertices, L
+  shape, hole, rotated diamond and zero-area geometry. Mixed selection with
+  polygons, Boxes and text; instances and polygons of a subcell are skipped.
+  Layer, properties and geometry are kept. A single Undo restores every
+  converted polygon.
+- Booleans: two partially overlapping rectangles, all five operations and both
+  A/B orders through `ObjectInstPath.seq`. The differences change and the
+  symmetric operations keep their result. A single Undo restores both shapes.
+  Ties allow union/intersect/xor and reject both differences; an empty
+  intersection keeps the originals; different layers and instances/subcells are
+  rejected.
+- `merge`: native Merge Shapes action on a selection, an empty selection and
+  Undo. `stretch`: Partial mode and focus on the `canvas` widget, from the
+  console. Visible warning while Partial is active; repeating `stretch`, typing
+  `move` or pressing **Back to Move** turns Partial off. The warning also
+  follows native tool changes. `move` is in the help and in Tab completion.
+- Dispatcher: command stored in history, Python assignment to a name `merge`,
+  multiline block and help listing every new command.
+- Consoles: order Python → Ruby → PowerShell, Python first, hide all, bring
+  Python back through the menu action, keep session and history, close with X
+  and bring it back. Themes and Consoles coexist in both load orders; reloading
+  the console keeps Themes.
+- Layer search: existing native integration suite.
+- DRC contrast: native Info panel, light blue description in Dark/Graphite/
+  Solarized Dark, original blue restored in Light/Solarized Light and automatic
+  update when the content changes. Bold text, red errors, grey comments and
+  links are kept. The color is applied inside the document update, without
+  waiting for the timer; tested with consecutive changes without processing Qt
+  events. Real DRC tree with clean, failing and waived rules: green pixels
+  captured in all five themes, readable selection and green restored on
+  deselection. Qt check of the text fix limited to the Salt dialog, without
+  network access or changes to installed packages.
+- Bindkeys (5 December 2026): M/K/S/E assigned at startup and no other action
+  keeps those keys. S toggles Partial/Move, K starts the ruler and M Move. A
+  conflicting key (Ctrl+S) is freed and restored when no longer used. The
+  dialog blocks duplicates, trims sequences to one key, saves
+  `pocket-bindkeys.json`, and reloading the macro reads the settings without
+  duplicating menus. Setup is only checked through its menu path: it opens a
+  modal dialog. Custom commands: `boxify` and a Python line run in `py >>`
+  without clearing the user's input; they do not run with a pending multiline
+  block; invalid syntax, empty rows and repeated keys are rejected; adding and
+  removing rows updates the Tools menu and the settings persist.
+- `restart` reopens the layouts: it saves a session before closing and passes
+  it with `-u`; checked in native KLayout that file, cell and zoom come back.
+  If closing is cancelled the session is deleted; if only unsaved layouts are
+  open, it restarts without a session. The session leaves the window flagged
+  maximized but at normal size; `restart` saves the real placement and applies
+  it again (normal, then maximized). Tested with `restart` + `y` typed in the
+  console: the new window comes up maximized with the layout.
+- Settings search (5 December 2026): sits right after Help and survives a menu
+  rebuild. Indexes the hidden Setup dialog (more than 100 options) without
+  opening it, plus Tool Options, Reader Options, Writer Options, Technology
+  Manager and the on/off menu options. "Background color" opens Setup on
+  Display › Background and highlights the option; the box is left empty.
+  "Big polygons" opens the modal Reader Options on the GDS2 tab and highlights
+  it. A Technology Manager entry selects its page once the dialog shows. A
+  Tool Options entry shows the dock on the Path tab. View › Show Grid toggles
+  and toggles back. Earlier manual check of the Setup results list, click and
+  Enter with the first match.
+- All user-facing text is in English (console, editing commands, bindkeys,
+  layer search, settings search and PDK messages); assertions follow it.
+- Pocket Console version and `grain.xml` match: 1.0.
+- Manager regression: existing tests. Only user-facing messages changed in
+  `pocket_pdk.py` and `pocket_sky130.py` (translated to English).
 
-Omisiones: symlinks de directorio no disponibles para este usuario, y prueba
-del arranque de SKY130 porque no está disponible la instalación esperada por
-esa prueba. Los tests de junctions de Windows sí pasan. Esto no valida las
-PCells de SKY130 ni sus dependencias; el gestor sigue siendo experimental.
+Skipped: directory symlinks are not available for this user, and the SKY130
+startup test because the installation it expects is not available. The Windows
+junction tests do pass. This does not validate the SKY130 PCells or their
+dependencies; the manager is still experimental.
 
-## Pendiente en la interfaz visible de Windows antes de crear v1.0
+## Pending in the visible Windows interface before creating v1.0
 
-- Arranque normal desde Salt: comprobar apariencia de los temas y barra de
-  búsqueda con el escalado de pantalla habitual.
-- Seleccionar A con clic y B con Shift + clic; repetir invirtiendo los clics.
-  Confirmar diferencias y operaciones simétricas sobre esa selección real.
-  Repetir con selección por marco para comprobar el mensaje de empate.
-- Ejecutar `stretch` y arrastrar un borde y un extremo de pista con el ratón;
-  verificar el resultado y Undo. El test automático comprueba modo y foco,
-  no simula ese gesto interactivo.
-- Mostrar/ocultar cada consola con el menú, cerrar el dock con X y recuperarlo,
-  incluyendo un dock flotante y otro acoplado. Confirmar aspecto y foco al
-  volver desde otras aplicaciones.
+- Normal start from Salt: check how the themes and search bars look at the
+  usual display scaling.
+- Select A with a click and B with Shift + click; repeat with the clicks
+  reversed. Confirm differences and symmetric operations on that real
+  selection. Repeat with a selection rectangle to check the tie message.
+- Run `stretch` and drag an edge and a path end with the mouse; check the
+  result and Undo. The automated test checks mode and focus, it does not
+  simulate that interactive gesture.
+- Show/hide each console from the menu, close the dock with X and bring it
+  back, with a floating and a docked dock. Confirm look and focus when coming
+  back from other applications.
+- Bindkeys: press M, K, S and E with the canvas focused; open
+  Pocket Tools → Bindkeys…, capture a new key and check how it looks in each
+  theme.
+- Settings search: open a Reader Options, Technology Manager and Tool Options
+  result by hand and check the highlight in each theme.
 
-- Bindkeys: pulsar M, K, S y E con el lienzo enfocado; abrir
-  Pocket Tools → Bindkeys…, capturar una tecla nueva y comprobar su
-  aspecto con cada tema.
-
-**No se creó ningún tag.** El historial paramétrico no forma parte de 1.0.
+**No tag was created.** Parametric history is not part of 1.0.

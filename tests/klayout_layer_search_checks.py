@@ -61,17 +61,17 @@ class LayerSearchChecks(unittest.TestCase):
         return str(search.qt_value(self.controller.counter, "text"))
 
     def test_name_number_case_clear_and_empty_results(self):
-        self.assertEqual(self.label(), "3 capas")
+        self.assertEqual(self.label(), "3 layers")
         for query in ("met1", "68/20", "MET1"):
             self.query(query)
-            self.assertEqual(self.label(), "1 / 3 capas", "query=" + query)
+            self.assertEqual(self.label(), "1 / 3 layers", "query=" + query)
         self.query("met")
-        self.assertEqual(self.label(), "2 / 3 capas")
+        self.assertEqual(self.label(), "2 / 3 layers")
         self.query("not-a-layer")
-        self.assertIn("Sin coincidencias", self.label())
+        self.assertIn("No matches", self.label())
         self.controller.clear_button.click()
         settle()
-        self.assertEqual(self.label(), "3 capas")
+        self.assertEqual(self.label(), "3 layers")
 
     def test_search_preserves_colors_visibility_selection_and_current_layer(self):
         nodes = list(self.view.each_layer())
@@ -104,14 +104,14 @@ class LayerSearchChecks(unittest.TestCase):
         self.controller.finish_editing()
         settle()
         self.assertFalse(search.qt_value(self.controller.bar, "hidden"))
-        self.assertEqual(self.label(), "1 / 3 capas")
+        self.assertEqual(self.label(), "1 / 3 layers")
 
     def test_new_layers_and_new_views_are_attached_without_duplicate_bars(self):
         self.query("met")
         self.cv.layout().layer(71, 20)
         self.view.add_missing_layers()
         settle(0.3)
-        self.assertEqual(self.label(), "2 / 4 capas")
+        self.assertEqual(self.label(), "2 / 4 layers")
         self.manager.scan()
         self.assertEqual(len(self.manager.controllers), 1)
         self.assertEqual(sum(str(search.qt_value(child, "objectName")) == "PocketLayerSearch"
@@ -149,11 +149,11 @@ class LayerSearchChecks(unittest.TestCase):
         self.view.insert_layer(self.view.begin_layers(), group)
         settle()
         self.query("met1")
-        self.assertEqual(self.label(), "1 / 2 capas")
+        self.assertEqual(self.label(), "1 / 2 layers")
         self.assertFalse(self.controller.tree.isRowHidden(0, pya.QModelIndex()))
         self.controller.clear()
         settle()
-        self.assertEqual(self.label(), "2 capas")
+        self.assertEqual(self.label(), "2 layers")
 
     def test_layer_tabs_use_the_same_search_and_theme_changes_keep_it_readable(self):
         self.query("met")
@@ -163,10 +163,10 @@ class LayerSearchChecks(unittest.TestCase):
         self.view.insert_layer(self.view.begin_layers(1), node)
         settle()
         self.controller.refresh_count()
-        self.assertIn("Sin coincidencias", self.label())
+        self.assertIn("No matches", self.label())
         self.view.current_layer_list = 0
         settle()
-        self.assertEqual(self.label(), "2 / 3 capas")
+        self.assertEqual(self.label(), "2 / 3 layers")
         original = search.qt_value(app, "palette")
         palette = pya.QPalette(original)
         palette.setColor(pya.QPalette.Base, pya.QColor("#181818"))
@@ -174,7 +174,7 @@ class LayerSearchChecks(unittest.TestCase):
         try:
             app.setPalette(palette)
             settle(0.05)
-            self.assertEqual(self.label(), "2 / 3 capas")
+            self.assertEqual(self.label(), "2 / 3 layers")
             self.assertFalse(search.qt_value(self.controller.bar, "hidden"))
         finally:
             app.setPalette(original)

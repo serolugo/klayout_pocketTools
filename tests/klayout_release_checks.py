@@ -253,7 +253,7 @@ class ReleaseChecks(unittest.TestCase):
                    self.insert(pya.Text("skip", pya.Trans()))]
         self.select(shapes)
         before = self.region()
-        self.assertEqual(edit.boxify(self.view), "boxify: 2 convertidos; 5 omitidos.")
+        self.assertEqual(edit.boxify(self.view), "boxify: 2 converted; 5 skipped.")
         boxes = [s for s in self.cell.shapes(self.layer).each() if s.is_box()]
         self.assertEqual(len(boxes), 3)
         self.assertTrue(any(s.property("test") == "preserve" for s in boxes))
@@ -299,17 +299,17 @@ class ReleaseChecks(unittest.TestCase):
             expected = {"union": a | b, "intersect": a & b, "xor": a ^ b}[operation]
             self.assertTrue((self.region() ^ expected).is_empty())
         self.pair(disjoint=True)
-        self.assertIn("vacio", edit.boolean(self.view, "intersect"))
+        self.assertIn("empty result", edit.boolean(self.view, "intersect"))
         self.assertEqual(self.cell.shapes(self.layer).size(), 2)
         other = self.layout.layer(2, 0)
         a = self.insert(pya.Box(0, 0, 10, 10))
         b = self.insert(pya.Box(0, 0, 10, 10), other)
         self.select([a, b])
-        with self.assertRaisesRegex(ValueError, "misma capa"):
+        with self.assertRaisesRegex(ValueError, "same layer"):
             edit.boolean(self.view, "union")
 
     def test_merge_and_stretch(self):
-        self.assertIn("vacia", edit.execute("merge", self.view))
+        self.assertIn("empty selection", edit.execute("merge", self.view))
         edit.execute("stretch", self.view)
         self.assertEqual(self.view.mode_name(), "partial")
         edit.execute("stretch", self.view)
@@ -344,10 +344,10 @@ class ReleaseChecks(unittest.TestCase):
         polygon = self.insert(pya.Polygon(pya.Box(200, 0, 300, 100)))
         self.select([polygon])
         self.view.object_selection = list(self.view.object_selection) + [obj, inst_path]
-        self.assertEqual(edit.boxify(self.view), "boxify: 1 convertidos; 2 omitidos.")
+        self.assertEqual(edit.boxify(self.view), "boxify: 1 converted; 2 skipped.")
         self.assertTrue(child_shape.is_polygon())
         self.view.object_selection = [obj, inst_path]
-        with self.assertRaisesRegex(ValueError, "editables"):
+        with self.assertRaisesRegex(ValueError, "editable"):
             edit.boolean(self.view, "union")
 
     def test_bindkeys_tools_dialog_and_persistence(self):
@@ -381,13 +381,13 @@ class ReleaseChecks(unittest.TestCase):
             manager.reset()
             self.assertEqual(dict(mw.get_key_bindings())["zoom_menu.select_current_cell"], "Ctrl+S")
             self.assertEqual(manager.released, {})
-            with self.assertRaisesRegex(ValueError, "Move y Stretch"):
+            with self.assertRaisesRegex(ValueError, "Move and Stretch"):
                 manager.apply(dict(expected, move="S"))
             # Dialog: duplicates block saving; chords keep only the first key.
             dialog = manager.show_dialog()
             dialog.editors["move"].setKeySequence(pya.QKeySequence("S"))
             self.assertFalse(dialog.save_button.enabled)
-            self.assertIn("Move y Stretch", dialog.status.text)
+            self.assertIn("Move and Stretch", dialog.status.text)
             dialog.editors["move"].setKeySequence(pya.QKeySequence("Shift+M, X"))
             self.assertEqual(dialog.current()["move"], "Shift+M")
             dialog.editors["setup"].clear()
@@ -440,8 +440,8 @@ class ReleaseChecks(unittest.TestCase):
             self.assertTrue(console.more)
             console.entries["python"].setText("")
             console.execute_python()
-            for bad, message in (("for x in", "no valido"), ("", "Escribe"),
-                                 ("fit()", "Move y fit")):
+            for bad, message in (("for x in", "Invalid command"), ("", "Enter the Python"),
+                                 ("fit()", "Move and fit")):
                 with self.assertRaisesRegex(ValueError, message):
                     manager.apply(keys.DEFAULTS, [{"command": bad, "key": "M" if bad == "fit()" else "J"}])
             # Dialog: add, edit and remove rows; menus follow the saved list.
@@ -509,7 +509,8 @@ class ReleaseChecks(unittest.TestCase):
                 wanted = pya.DBox(0.1, 0.1, 0.3, 0.3)
                 restored = view.box()
                 self.assertTrue(restored.contains(wanted.p1) and restored.contains(wanted.p2), str(restored))
-                self.assertLess(restored.center().distance(wanted.center()), 1e-6, str(restored))
+                # Sub-pixel rounding moves the center slightly with the canvas size.
+                self.assertLess(restored.center().distance(wanted.center()), 0.005, str(restored))
                 self.assertLess(min(restored.width(), restored.height()), 0.25, str(restored))
                 console.discard_restart_session(session)
                 self.assertFalse(session.exists())
@@ -532,12 +533,55 @@ class ReleaseChecks(unittest.TestCase):
             console.timer.stop()
             console.dock.hide()
 
-    def test_setup_search_index_placement_and_open(self):
-        import pocket_setup_search as search
-        runpy.run_path(str(ROOT / "pymacros/pocket_setup.py"))
-        box = pya._pocket_setup_search
+    def test_settings_search_sources_placement_and_open(self):
+        import pocket_settings_search as search
+        runpy.run_path(str(ROOT / "pymacros/pocket_settings.py"))
+        box = pya._pocket_settings_search
         dialog = search.setup_dialog()
+
+        def wait_for(condition, seconds=3):
+            deadline = time.monotonic() + seconds
+            while time.monotonic() < deadline and not condition():
+                app.process_events()
+                time.sleep(0.02)
+            return condition()
+
+        def open_modal(entry, inspect):
+            """Open a modal dialog through the box; a timer inspects and closes it."""
+            seen, ticks = {}, [0]
+            window = entry.source.window()
+
+            def poll():
+                ticks[0] += 1
+                # A fresh KLAYOUT_HOME shows a tip before the Technology Manager.
+                tip = search.top_level("TipDialog")
+                if tip is not None and tip.isVisible():
+                    tip.accept()
+                    return
+                if window.isVisible() and (box.highlighted or entry.widget is None or ticks[0] > 20):
+                    seen.update(inspect(window))
+                    window.reject()
+                elif ticks[0] > 60:
+                    window.reject()
+                else:
+                    return
+                closer.stop()
+
+            closer = pya.QTimer(mw)
+            closer.timeout = poll
+            closer.start(50)
+            try:
+                self.assertTrue(box.open(entry))
+                wait_for(lambda: seen or ticks[0] > 60, 5)
+            finally:
+                closer.stop()
+                if window.isVisible():
+                    window.reject()
+                app.process_events()
+            return seen
+
         try:
+            mw.resize(1400, 900)
             mw.show()
             app.process_events()
             box.place()
@@ -545,35 +589,93 @@ class ReleaseChecks(unittest.TestCase):
             help_right = edit.value(box.menubar.actionGeometry(box.help_action()), "right")
             self.assertGreater(box.edit.x, help_right)
             self.assertFalse(box.edit.hidden)
+            self.assertEqual(box.edit.placeholderText, "Search settings…")
             action = pya.Action()
             action.title = "probe"
             mw.menu().insert_item("help_menu.end", "pocket_probe", action)
             mw.menu().delete_item("help_menu.pocket_probe")
             app.process_events()
             self.assertFalse(box.edit.hidden)
-            entries = box.refresh_index()
-            self.assertGreater(len(entries), 100)
-            self.assertIn("Grid  —  Application", [entry.display for entry in entries])
-            found = box.matches("background color")
-            target = next(entry for entry in found if entry.page == "Background" and entry.widget)
+
+            self.view.switch_mode("path")
+            app.process_events()
+            entries = box.refresh_index(force=True)
+            counts = Counter(entry.source.title for entry in entries)
+            self.assertGreater(counts["Setup"], 100)
+            for title in ("Tool Options", "Reader Options", "Writer Options", "Technology Manager", "Menu"):
+                self.assertGreater(counts[title], 0, title)
+            displays = [entry.display for entry in entries]
+            self.assertIn("Grid  —  Setup › Application", displays)
+            self.assertIn("GDS2  —  Reader Options", displays)
+            self.assertIn("OASIS  —  Writer Options", displays)
+            self.assertIn("(Default)  —  Technology Manager", displays)
+            self.assertNotIn("edit_menu.mode_menu.path", [entry.key for entry in entries])
             self.assertEqual(box.matches("zzzz-no-option"), [])
-            # Opening selects the page, shows Setup and highlights the option.
+            # Words match anywhere and in any order; names starting with the query come first.
+            self.assertIn(("(Default)", "Writer Options"),
+                          [entry.key for entry in box.matches("technology writer manager")])
+            self.assertTrue(box.matches("grid")[0].text.lower().startswith("grid"))
+            box.show_results("big polygons")
+            self.assertTrue(any("Reader Options" in row for row in edit.value(box.model, "stringList")))
+            box.edit.clear()
+
+            # Setup: selects the page, shows Setup and highlights the option.
+            target = next(entry for entry in box.matches("background color")
+                          if entry.trail == ("Display", "Background") and entry.widget)
             box.edit.setText("background color")
             self.assertTrue(box.open(target))
-            deadline = time.monotonic() + 3
-            while time.monotonic() < deadline and not (dialog.isVisible() and box.highlighted):
-                app.process_events()
-                time.sleep(0.02)
-            self.assertTrue(dialog.isVisible())
+            self.assertTrue(wait_for(lambda: dialog.isVisible() and box.highlighted))
             tree = search.child_named(dialog, "items_tree")
             self.assertEqual(tree.currentItem.text(0), "Background")
             self.assertEqual(search.label_of(box.highlighted[0][0]), "Background color")
             self.assertEqual(box.edit.text, "")
             box.clear_highlight()
             self.assertEqual(target.widget.styleSheet, "")
+            dialog.reject()
+            app.process_events()
+
+            # Reader Options: modal dialog, opened on the format's tab.
+            target = next(entry for entry in box.matches("big polygons")
+                          if entry.source.title == "Reader Options" and entry.widget)
+            other = target.source.tabs()
+            other.setCurrentIndex(edit.value(other, "count") - 1)
+            seen = open_modal(target, lambda window: {
+                "tab": other.tabText(other.currentIndex),
+                "label": search.label_of(box.highlighted[0][0]) if box.highlighted else None})
+            self.assertEqual(seen, {"tab": "GDS2", "label": "Big polygons"})
+            box.clear_highlight()
+
+            # Technology Manager: its tree is filled on show; the page is selected then.
+            target = next(entry for entry in entries if entry.source.title == "Technology Manager"
+                          and entry.key == ("(Default)", "Reader Options"))
+            seen = open_modal(target, lambda window: {
+                "page": search.child_named(window, "tech_tree").currentItem.text(0)})
+            self.assertEqual(seen, {"page": "Reader Options"})
+
+            # Tool Options: shows the dock on the tool's tab.
+            target = next(entry for entry in box.matches("tool options width")
+                          if entry.trail == ("Path",) and entry.text == "Width")
+            self.assertTrue(box.open(target, defer=False))
+            self.assertTrue(wait_for(lambda: bool(box.highlighted)))
+            tabs = target.source.tabs()
+            self.assertEqual(tabs.tabText(tabs.currentIndex), "Path")
+            self.assertTrue(target.source.window().isVisible())
+            box.clear_highlight()
+
+            # Menu options toggle, like clicking them.
+            grid = mw.menu().action("view_menu.show_grid")
+            before = grid.is_checked()
+            target = next(entry for entry in box.refresh_index(force=True)
+                          if entry.key == "view_menu.show_grid")
+            self.assertEqual(target.trail, ("View", "on" if before else "off"))
+            self.assertTrue(box.open(target, defer=False))
+            self.assertEqual(grid.is_checked(), not before)
+            box.open(target, defer=False)
+            self.assertEqual(grid.is_checked(), before)
         finally:
             if dialog is not None and dialog.isVisible():
                 dialog.reject()
+            self.view.switch_mode("select")
             app.process_events()
             box.dispose()
 

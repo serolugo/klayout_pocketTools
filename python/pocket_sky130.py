@@ -19,16 +19,16 @@ def instrument_startup(package):
     """Preserve upstream code/metadata, adding a precise error record before its bare except."""
     macro = package / "tech/sky130/pymacros/sky130_pcells.lym"
     if not macro.is_file():
-        raise ValueError(f"El paquete SKY130 no contiene la macro de PCells: {macro}")
+        raise ValueError(f"The SKY130 package does not contain the PCell macro: {macro}")
     source = macro.read_text(encoding="utf-8")
     root = ET.fromstring(source)
     node = root.find("text")
     if node is None or not node.text:
-        raise ValueError("La macro SKY130 no contiene codigo Python.")
+        raise ValueError("The SKY130 macro contains no Python code.")
     if STARTUP_MARKER in node.text:
         return
     if root.findtext("autorun", "false").strip().lower() != "true":
-        raise ValueError("La macro SKY130 no tiene autorun activado.")
+        raise ValueError("The SKY130 macro does not have autorun enabled.")
     original = node.text
     prefix = '''import pya as _pocket_pya
 import traceback as _pocket_traceback
@@ -41,7 +41,7 @@ try:
     suffix = '''
     _pocket_library = _pocket_pya.Library.library_by_name("skywater130", "sky130")
     if _pocket_library is None or not {"nfet", "pfet"}.issubset(set(_pocket_library.layout().pcell_names())):
-        raise RuntimeError("La macro no registro skywater130 con las PCells nfet y pfet.")
+        raise RuntimeError("The macro did not register skywater130 with the nfet and pfet PCells.")
     _pocket_state["success"] = True
 except BaseException as _pocket_error:
     _pocket_state["error"] = type(_pocket_error).__name__ + ": " + str(_pocket_error)
@@ -97,46 +97,46 @@ def diagnostics(technology, runtime=None, importer=None):
 
 def status_rows(technology, runtime=None):
     result = diagnostics(technology, runtime)
-    rows = [("Tecnologia SKY130", "Instalada" if result["technology_installed"] else "No instalada"),
-            ("Macro PCells", ("Presente: " + result["macro"]) if result["macro_present"] else "Falta sky130_pcells.lym"),
-            ("Autorun PCells", "Activado" if result["autorun"] else "Desactivado")]
+    rows = [("SKY130 technology", "Installed" if result["technology_installed"] else "Not installed"),
+            ("PCell macro", ("Present: " + result["macro"]) if result["macro_present"] else "sky130_pcells.lym is missing"),
+            ("PCell autorun", "Enabled" if result["autorun"] else "Disabled")]
     if result.get("macro_error"):
-        rows.append(("Error de macro", result["macro_error"]))
+        rows.append(("Macro error", result["macro_error"]))
     if runtime is None:
-        rows.append(("PCells SKY130", "No comprobadas: consulta pdk status sky130 dentro de KLayout"))
+        rows.append(("SKY130 PCells", "Not checked: run pdk status sky130 inside KLayout"))
         return rows
     if result["registered"]:
         pcells = set(result["pcells"])
-        summary = f"Registrada: {LIBRARY_NAME} ({len(pcells)} PCells)"
+        summary = f"Registered: {LIBRARY_NAME} ({len(pcells)} PCells)"
         if not TRANSISTORS.issubset(pcells):
-            summary += "; faltan nfet/pfet"
+            summary += "; nfet/pfet missing"
     else:
-        summary = f"NO registrada: {LIBRARY_NAME}"
-    rows.append(("PCells SKY130", summary))
+        summary = f"NOT registered: {LIBRARY_NAME}"
+    rows.append(("SKY130 PCells", summary))
     startup = result["startup"]
     if startup:
-        execution = "Ejecutada correctamente" if startup["success"] else "Ejecutada con error: " + startup.get("error", "desconocido")
+        execution = "Ran successfully" if startup["success"] else "Ran with an error: " + startup.get("error", "unknown")
     else:
-        execution = "Sin registro de ejecucion en esta sesion; reinicia con la macro instrumentada"
+        execution = "No run recorded in this session; restart with the instrumented macro"
     rows.extend([
-        ("Arranque PCells", execution),
+        ("PCell startup", execution),
         ("gdsfactory", "ERROR: " + result["import_error"] if result["import_error"] else result["gdsfactory"]),
-        ("Python de KLayout", result["python"] + " / " + result["platform"]),
-        ("Entorno Python", result["prefix"]),
+        ("KLayout Python", result["python"] + " / " + result["platform"]),
+        ("Python environment", result["prefix"]),
     ])
     if result["import_error"]:
-        advice = ("Instala gdsfactory y sus dependencias para el Python y ABI de KLayout; "
-                  "instalarlos solo en el Python del sistema no los hace disponibles aqui. "
-                  "Configura KLAYOUT_PYTHONPATH hacia un site-packages compatible y reinicia.")
+        advice = ("Install gdsfactory and its dependencies for the Python and ABI of KLayout; "
+                  "installing them only in the system Python does not make them available here. "
+                  "Point KLAYOUT_PYTHONPATH to a compatible site-packages and restart.")
         if result["platform"].startswith("mingw"):
-            advice += (" Este ejecutable usa MinGW: los wheels win_amd64 de CPython no son equivalentes. "
-                       "Usa dependencias compiladas para MinGW, o un KLayout y Python con ABI compatibles "
-                       "(por ejemplo, ambos en Linux/WSL). No mezcles sus DLL/PYD.")
-        rows.append(("Como resolver", advice))
+            advice += (" This executable uses MinGW: CPython win_amd64 wheels are not equivalent. "
+                       "Use dependencies built for MinGW, or a KLayout and Python with compatible ABIs "
+                       "(for example, both on Linux/WSL). Do not mix their DLL/PYD files.")
+        rows.append(("How to fix", advice))
     elif not result["registered"]:
-        rows.append(("Como resolver", "Revisa el error de arranque de sky130_pcells.lym en la salida de macros. "
-                     "Si gdsfactory importa pero falla cells/kfactory, comprueba las versiones/API de la revision del PDK. "
-                     "La presencia de otras bibliotecas no registra skywater130."))
-    rows.append(("Prueba funcional", "Crea un layout con tecnologia sky130; Libraries > skywater130 > nfet o pfet. "
-                 "Una instancia con geometria valida confirma el funcionamiento; registrar la biblioteca no basta."))
+        rows.append(("How to fix", "Check the sky130_pcells.lym startup error in the macro output. "
+                     "If gdsfactory imports but cells/kfactory fails, check the versions/API of the PDK revision. "
+                     "Other libraries being present does not register skywater130."))
+    rows.append(("Functional test", "Create a layout with the sky130 technology; Libraries > skywater130 > nfet or pfet. "
+                 "An instance with valid geometry confirms it works; registering the library is not enough."))
     return rows

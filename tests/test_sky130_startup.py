@@ -39,7 +39,7 @@ class Sky130StartupTests(unittest.TestCase):
                 self.assertTrue(diagnostic["import_error"] or diagnostic["startup"].get("error")
                                 or outcome.get("error"), outcome)
                 if not diagnostic["registered"]:
-                    self.assertIn("NO registrada: skywater130", outcome["status"])
+                    self.assertIn("NOT registered: skywater130", outcome["status"])
                 if diagnostic["import_error"]:
                     self.assertIn("ERROR:", outcome["status"])
                     self.assertIn(diagnostic["import_error"].split(":", 1)[0], outcome["status"])

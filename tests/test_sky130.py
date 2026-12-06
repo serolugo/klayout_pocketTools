@@ -97,13 +97,13 @@ pya.library = pya.make_library()
         self.runtime.library = SimpleNamespace(layout=lambda: SimpleNamespace(pcell_names=lambda: ["resistor"]))
         with patch.object(pocket_sky130.importlib, "import_module", return_value=ModuleType("gdsfactory")):
             rows = dict(pocket_pdk.status_details(self.data, "sky130", runtime=self.runtime))
-        self.assertEqual(rows["Tecnologia SKY130"], "Instalada")
-        self.assertIn("faltan nfet/pfet", rows["PCells SKY130"])
-        self.assertIn("no basta", rows["Prueba funcional"])
+        self.assertEqual(rows["SKY130 technology"], "Installed")
+        self.assertIn("nfet/pfet missing", rows["SKY130 PCells"])
+        self.assertIn("not enough", rows["Functional test"])
 
     def test_missing_macro_is_not_silently_accepted(self):
         self.macro.unlink()
-        with self.assertRaisesRegex(ValueError, "macro de PCells"):
+        with self.assertRaisesRegex(ValueError, "PCell macro"):
             pocket_sky130.instrument_startup(self.package)
         self.assertFalse(pocket_sky130.diagnostics(self.technology)["macro_present"])
 

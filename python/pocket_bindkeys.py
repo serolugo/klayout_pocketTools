@@ -26,10 +26,10 @@ CUSTOM_PREFIX = "custom_"
 
 # (id, menu title, default key, description)
 TOOLS = (
-    ("move", "Move", "M", "Mover figuras completas"),
-    ("ruler", "Ruler", "K", "Regla de medicion"),
-    ("stretch", "Stretch", "S", "Alternar Partial / Move; Partial cambia la forma"),
-    ("setup", "Setup", "E", "Preferencias de KLayout (File > Setup)"),
+    ("move", "Move", "M", "Move whole shapes"),
+    ("ruler", "Ruler", "K", "Measuring ruler"),
+    ("stretch", "Stretch", "S", "Toggle Partial / Move; Partial changes the shape"),
+    ("setup", "Setup", "E", "KLayout preferences (File > Setup)"),
 )
 DEFAULTS = {tool: key for tool, _, key, _ in TOOLS}
 TITLES = {tool: title for tool, title, _, _ in TOOLS}
@@ -50,7 +50,7 @@ def normalize(text):
     sequence = pya.QKeySequence(text)
     portable = str(sequence.toString()).split(", ")[0].strip()
     if not portable:
-        raise ValueError(f"Atajo no valido: {text}")
+        raise ValueError(f"Invalid shortcut: {text}")
     return portable
 
 
@@ -65,15 +65,15 @@ def check_command(command):
     """Accept console commands and single-line Python; return the stripped text."""
     command = str(command or "").strip()
     if not command:
-        raise ValueError("Escribe el comando de Python para cada fila personalizada.")
+        raise ValueError("Enter the Python command for each custom row.")
     if "\n" in command:
-        raise ValueError("Un bindkey ejecuta una sola linea.")
+        raise ValueError("A bindkey runs a single line.")
     if command in CONSOLE_COMMANDS or command == "pdk" or command.startswith("pdk "):
         return command
     try:
         compile(command, "<bindkey>", "exec")
     except SyntaxError as exc:
-        raise ValueError(f"Comando no valido '{command}': {exc.msg}") from None
+        raise ValueError(f"Invalid command '{command}': {exc.msg}") from None
     return command
 
 
@@ -81,7 +81,7 @@ def validate(keys, custom=()):
     """Normalize built-in keys and custom commands; reject duplicate keys."""
     unknown = set(keys) - set(DEFAULTS)
     if unknown:
-        raise ValueError("Herramienta desconocida: " + ", ".join(sorted(unknown)))
+        raise ValueError("Unknown tool: " + ", ".join(sorted(unknown)))
     keys = {tool: normalize(keys.get(tool, "")) for tool in DEFAULTS}
     custom = [{"command": check_command(item.get("command")), "key": normalize(item.get("key"))}
               for item in custom]
@@ -93,7 +93,7 @@ def validate(keys, custom=()):
             continue
         other = owners.get(key.upper())
         if other:
-            raise ValueError(f"La tecla {key} esta asignada a {other} y {title}.")
+            raise ValueError(f"The key {key} is assigned to both {other} and {title}.")
         owners[key.upper()] = title
     return keys, custom
 
@@ -115,7 +115,7 @@ def run_command(command, main_window):
     if command in pocket_edit.COMMANDS:
         return [pocket_edit.execute(command, view)]
     if command in CONSOLE_COMMANDS or command.startswith("pdk"):
-        raise RuntimeError("Este comando requiere Pocket Console.")
+        raise RuntimeError("This command needs Pocket Console.")
     exec(compile(command, "<bindkey>", "exec"), {"pya": pya, "mw": main_window, "view": view})
     return [""]
 
@@ -133,7 +133,7 @@ class BindkeyManager:
         try:
             self.apply(self.keys, self.custom, save=False)
         except ValueError as exc:
-            self.warning = f"Configuracion de bindkeys no valida ({exc}); se usan las predeterminadas."
+            self.warning = f"Invalid bindkeys settings ({exc}); using the defaults."
             self.apply(DEFAULTS, [], save=False)
         if self.warning:
             print("Pocket Bindkeys: " + self.warning)
@@ -154,7 +154,7 @@ class BindkeyManager:
         except FileNotFoundError:
             return dict(DEFAULTS), [], {}
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-            self.warning = f"No se pudo leer {self.path.name} ({exc}); se usan las predeterminadas."
+            self.warning = f"Could not read {self.path.name} ({exc}); using the defaults."
             return dict(DEFAULTS), [], {}
 
     def save(self):
@@ -163,7 +163,7 @@ class BindkeyManager:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self.path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         except OSError as exc:
-            self.mw.message(f"Pocket Bindkeys: no se pudo guardar ({exc}).", 6000)
+            self.mw.message(f"Pocket Bindkeys: could not save ({exc}).", 6000)
 
     def install_menu(self):
         menu = self.mw.menu()
@@ -204,7 +204,7 @@ class BindkeyManager:
         for i, item in enumerate(custom):
             action = pya.Action()
             action.title = item["command"]
-            action.tool_tip = "Ejecuta en py >>: " + item["command"]
+            action.tool_tip = "Runs in py >>: " + item["command"]
             action.on_triggered = lambda command=item["command"]: self.trigger_command(command)
             menu.insert_item(TOOLS_MENU + ".end", CUSTOM_PREFIX + str(i), action)
             self.custom_actions.append(action)
@@ -262,7 +262,7 @@ class BindkeyManager:
                 self.mw.menu().action(SETUP_PATH).trigger()
                 return
             if view is None:
-                raise ValueError("Abre un layout primero.")
+                raise ValueError("Open a layout first.")
             if tool == "stretch":
                 self.mw.message(pocket_edit.execute("stretch", view), 5000)
             else:
@@ -316,9 +316,9 @@ class BindkeyDialog(pya.QDialog):
         self.setMinimumWidth(560)
         layout = pya.QVBoxLayout(self)
         intro = pya.QLabel(
-            "Haz clic en un campo y pulsa la tecla. Los atajos se guardan y se "
-            "aplican al iniciar KLayout. Si otra accion usa la tecla, se libera "
-            "y se restaura cuando Pocket deje de usarla.", self)
+            "Click a field and press the key. Shortcuts are saved and applied "
+            "when KLayout starts. If another action uses the key, it is freed "
+            "and restored when Pocket stops using it.", self)
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
@@ -329,7 +329,7 @@ class BindkeyDialog(pya.QDialog):
             label = pya.QLabel(f"<b>{title}</b><br><small>{description}</small>", self)
             label.setTextFormat(pya.Qt.RichText)
             editor = self.key_editor("PocketBindkey_" + tool)
-            hint = pya.QLabel("Predeterminado: " + default, self)
+            hint = pya.QLabel("Default: " + default, self)
             grid.addWidget(label, row, 0)
             grid.addWidget(editor, row, 1)
             grid.addWidget(self.clear_button(editor), row, 2)
@@ -337,8 +337,8 @@ class BindkeyDialog(pya.QDialog):
             grid.setColumnStretch(0, 1)
             self.editors[tool] = editor
 
-        heading = pya.QLabel("<b>Comandos personalizados</b><br><small>El comando se ejecuta como "
-                             "si lo escribieras en py &gt;&gt;: boxify, xor, fit(), "
+        heading = pya.QLabel("<b>Custom commands</b><br><small>The command runs as if you typed "
+                             "it in py &gt;&gt;: boxify, xor, fit(), "
                              "run('macro.py')…</small>", self)
         heading.setTextFormat(pya.Qt.RichText)
         heading.setWordWrap(True)
@@ -346,7 +346,7 @@ class BindkeyDialog(pya.QDialog):
         self.custom_box = pya.QVBoxLayout()
         self.custom_box.setSpacing(4)
         layout.addLayout(self.custom_box)
-        self.add_button = pya.QPushButton("+ Agregar comando", self)
+        self.add_button = pya.QPushButton("+ Add command", self)
         self.add_button.clicked = lambda *args: self.add_row(focus=True)
         add_row = pya.QHBoxLayout()
         add_row.addWidget(self.add_button)
@@ -360,12 +360,12 @@ class BindkeyDialog(pya.QDialog):
         layout.addWidget(self.status)
 
         buttons = pya.QHBoxLayout()
-        self.defaults_button = pya.QPushButton("Restaurar predeterminados", self)
-        self.defaults_button.setToolTip("Vuelve a M/K/S/E; conserva los comandos personalizados")
+        self.defaults_button = pya.QPushButton("Restore defaults", self)
+        self.defaults_button.setToolTip("Back to M/K/S/E; custom commands are kept")
         self.defaults_button.clicked = lambda *args: self.load(DEFAULTS, self.current_custom())
-        self.cancel_button = pya.QPushButton("Cancelar", self)
+        self.cancel_button = pya.QPushButton("Cancel", self)
         self.cancel_button.clicked = lambda *args: self.reject()
-        self.save_button = pya.QPushButton("Guardar", self)
+        self.save_button = pya.QPushButton("Save", self)
         self.save_button.setDefault(True)
         self.save_button.clicked = lambda *args: self.save()
         buttons.addWidget(self.defaults_button)
@@ -384,7 +384,7 @@ class BindkeyDialog(pya.QDialog):
     def clear_button(self, editor):
         button = pya.QToolButton(self)
         button.setText("×")
-        button.setToolTip("Sin atajo")
+        button.setToolTip("No shortcut")
         button.setAutoRaise(True)
         button.clicked = lambda *args, editor=editor: editor.clear()
         return button
@@ -394,12 +394,12 @@ class BindkeyDialog(pya.QDialog):
         row_layout = pya.QHBoxLayout(widget)
         row_layout.setContentsMargins(0, 0, 0, 0)
         entry = pya.QLineEdit(widget)
-        entry.setPlaceholderText("Comando, p. ej. boxify o fit()")
+        entry.setPlaceholderText("Command, e.g. boxify or fit()")
         entry.setText(command)
         entry.textChanged = lambda *args: self.refresh()
         editor = self.key_editor("PocketBindkey_custom")
         editor.setKeySequence(pya.QKeySequence(key))
-        remove = pya.QPushButton("Quitar", widget)
+        remove = pya.QPushButton("Remove", widget)
         row = {"widget": widget, "command": entry, "key": editor}
         remove.clicked = lambda *args, row=row: self.remove_row(row)
         row["remove"] = remove
@@ -480,10 +480,10 @@ class BindkeyDialog(pya.QDialog):
         requested = list(keys.values()) + [item["key"] for item in custom]
         taken = conflicts(requested, bindings, self.manager.own_paths())
         if taken:
-            lines = [f"{shortcut} se liberara de {path}" for path, shortcut in sorted(taken.items())]
-            self.status.setText("Al guardar:\n" + "\n".join(lines))
+            lines = [f"{shortcut} will be freed from {path}" for path, shortcut in sorted(taken.items())]
+            self.status.setText("On save:\n" + "\n".join(lines))
         else:
-            self.status.setText("Sin conflictos con otras acciones.")
+            self.status.setText("No conflicts with other actions.")
         self.save_button.setEnabled(True)
         return keys, custom
 
@@ -496,7 +496,7 @@ class BindkeyDialog(pya.QDialog):
         except ValueError as exc:
             self.status.setText("⚠ " + str(exc))
             return False
-        self.manager.mw.message("Pocket Bindkeys guardados.", 3000)
+        self.manager.mw.message("Pocket Bindkeys saved.", 3000)
         self.accept()
         return True
 

@@ -26,10 +26,14 @@ Themes, consoles, layer search, editing commands and bindkeys for KLayout 0.30.1
   wildcards and see the match count. **Esc** or **×** clears the search;
   **/** from the layer list focuses the search bar and **Enter** returns to
   Layers. Filtering does not change visibility in the drawing.
-- **Setup search**, in the menu bar right after Help: type part of an option or
-  page name from **File → Setup** (`background`, `grid`, `snap`…). Pick a result
-  or press **Enter** for the first match: Setup opens on that page and the
-  option is highlighted for a moment. **Esc** clears the box.
+- **Settings search**, in the menu bar right after Help: type part of a
+  setting or page name (`background`, `grid`, `snap`, `gds2`…). It searches
+  **File → Setup**, the **Tool Options** of the current tool, **File → Reader
+  Options** and **Writer Options**, the **Technology Manager** pages and the
+  on/off options of the menus (View → Show Grid…). Pick a result or press
+  **Enter** for the first match: the dialog opens on that page, or the dock on
+  that tab, and the option is highlighted for a moment. A menu option is toggled,
+  like clicking it. **Esc** clears the box.
 
 <details>
 <summary>Show the theme and console menus</summary>
@@ -145,19 +149,19 @@ Pocket Tools assigns one-key bindkeys at startup:
 
 The tools also appear in **Pocket Tools → Tools**. To change them, open
 **Pocket Tools → Bindkeys…**, click a field and press the new key; **×**
-leaves a tool without a key and **Restaurar predeterminados** returns to M/K/S/E. The
+leaves a tool without a key and **Restore defaults** returns to M/K/S/E. The
 dialog blocks duplicates and lists other KLayout actions that use the same key:
 saving frees the key from them, and their original binding comes back when
 Pocket stops using it. Keys are saved in `pocket-bindkeys.json` in KLayout's data
 directory. Typing in the console or the layer search is not affected.
 
-**Custom commands.** In the same dialog, **+ Agregar comando** adds a row with a
+**Custom commands.** In the same dialog, **+ Add command** adds a row with a
 command and its key. The command is what you would type in `py >>`: a Pocket
 command (`boxify`, `xor`, `reverse-difference`…) or one line of Python (`fit()`,
 `run('my_macro.py')`). Pressing the key runs it in the Python console, shows the
 result there and in the status bar, and leaves your current input untouched. It
 does not run while a multiline Python block or a `y/n` question is pending.
-Custom commands also appear in **Pocket Tools → Tools**; **Quitar**
+Custom commands also appear in **Pocket Tools → Tools**; **Remove**
 removes a row. Restoring defaults only resets M/K/S/E.
 
 For the rest of the Lugo bindkey profile, run `macros/pocket_bindkeys.rb` from

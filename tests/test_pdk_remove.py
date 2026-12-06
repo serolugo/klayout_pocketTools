@@ -44,14 +44,14 @@ class RemoveTests(unittest.TestCase):
         self.assertTrue(all(event["phase"] == "remove" for event in events))
         self.assertEqual(events[-1]["completed"], events[-1]["total"])
         self.assertEqual(events[-1]["files"], events[-1]["total_files"])
-        self.assertIn("Reinicia KLayout", message)
-        self.assertIn("no está instalado", pocket_pdk.remove(self.data, "sky130"))
+        self.assertIn("Restart KLayout", message)
+        self.assertIn("not installed by Pocket Tools", pocket_pdk.remove(self.data, "sky130"))
 
     def test_external_installation_is_preserved(self):
         technology = self.data / self.spec["technology"]
         technology.parent.mkdir(parents=True)
         technology.write_text("external")
-        self.assertIn("instalación externa", pocket_pdk.remove(self.data, "sky130"))
+        self.assertIn("external installation", pocket_pdk.remove(self.data, "sky130"))
         self.assertEqual(technology.read_text(), "external")
 
     def test_deletion_progress_counts_files_and_directories_monotonically(self):
@@ -81,8 +81,8 @@ class RemoveTests(unittest.TestCase):
                 pocket_pdk.remove_package_worker(self.data, "sky130")
         record = pocket_pdk.removal_record(self.data, "sky130")
         self.assertTrue(record.is_file())
-        self.assertIn("Eliminacion pendiente", pocket_pdk.list_table(self.data))
-        with self.assertRaisesRegex(RuntimeError, "pendiente"):
+        self.assertIn("Removal pending", pocket_pdk.list_table(self.data))
+        with self.assertRaisesRegex(RuntimeError, "pending"):
             pocket_pdk.install(self.data, "sky130")
         pocket_pdk.remove(self.data, "sky130")
         self.assertFalse(target.exists())
@@ -99,7 +99,7 @@ class RemoveTests(unittest.TestCase):
     def test_recovery_when_target_already_deleted(self):
         record = pocket_pdk.removal_record(self.data, "sky130")
         record.write_text(json.dumps(dict(version=1, name="sky130", target=str(self.target))))
-        self.assertIn("Reinicia KLayout", pocket_pdk.remove(self.data, "sky130"))
+        self.assertIn("Restart KLayout", pocket_pdk.remove(self.data, "sky130"))
         self.assertFalse(record.exists())
 
     def legacy_package(self):
@@ -126,7 +126,7 @@ class RemoveTests(unittest.TestCase):
     def test_legacy_modified_content_is_preserved(self):
         technology = self.legacy_package()
         technology.write_bytes(b"<changed-xxx>")
-        with self.assertRaisesRegex(RuntimeError, "identificada"):
+        with self.assertRaisesRegex(RuntimeError, "not marked"):
             pocket_pdk.remove(self.data, "sky130")
         self.assertTrue(technology.is_file())
         self.assertFalse(pocket_pdk.removal_record(self.data, "sky130").exists())
@@ -221,7 +221,7 @@ class ConsoleRemoveTests(unittest.TestCase):
         for text in ("pdk remove", "pdk remove sky130 extra", "pdk remove sky130 --source local"):
             with contextlib.redirect_stdout(io.StringIO()) as output:
                 self.assertTrue(console.dispatch_pdk(text))
-            self.assertIn("Sintaxis:", output.getvalue())
+            self.assertIn("Syntax:", output.getvalue())
         self.assertEqual(len(calls), 1)
         self.assertFalse(console.dispatch_pdk('pdk("remove", "sky130")'))
 
@@ -261,7 +261,7 @@ class ConsoleRemoveTests(unittest.TestCase):
                     progress({"phase": "remove"})
                     if fail:
                         raise OSError("access denied")
-                    return "Eliminado. Reinicia KLayout."
+                    return "Removed. Restart KLayout."
                 with patch.object(pocket_pdk, "remove", side_effect=remove):
                     workers.pop()()
                 self.assertEqual(phases, [{"phase": "prepare"}], "Worker must only queue events")
@@ -270,7 +270,7 @@ class ConsoleRemoveTests(unittest.TestCase):
                 self.assertFalse(console.pdk_installing)
                 self.assertEqual(hidden, [True])
                 self.assertEqual(len(history), 1 if fail else 2)
-                self.assertIn("No se pudo eliminar" if fail else "Reinicia KLayout", history[0])
+                self.assertIn("Could not remove" if fail else "Restart KLayout", history[0])
                 with self.assertRaises(ValueError):
                     console.pdk("remove", "sky130", source="unused")
 

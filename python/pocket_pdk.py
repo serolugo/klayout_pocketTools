@@ -80,12 +80,12 @@ def status_details(data_dir, name, search_paths=(), *, runtime=None):
     owned = current == managed / spec["technology"] and marker.is_file()
     rows = [
         ("PDK", normalize_name(name)),
-        ("Estado", "Eliminacion pendiente" if removal_record(data_dir, name).is_file()
-         else "Instalado" if owned else "Externo" if current else "Disponible"),
-        ("Origen", spec["repository"]),
+        ("Status", "Removal pending" if removal_record(data_dir, name).is_file()
+         else "Installed" if owned else "External" if current else "Available"),
+        ("Source", spec["repository"]),
         ("Revision", marker.read_text(encoding="utf-8").strip() if owned else spec.get("revision", "Local")),
-        ("Metodo", "Carpeta local" if spec.get("download") == "local" else "Descarga / carpeta local" if spec.get("local_variant") else "Descarga ZIP"),
-        ("Ruta", str(managed if owned else current) if current else "-"),
+        ("Method", "Local folder" if spec.get("download") == "local" else "Download / local folder" if spec.get("local_variant") else "ZIP download"),
+        ("Path", str(managed if owned else current) if current else "-"),
     ]
     if normalize_name(name) == "sky130":
         import pocket_sky130
@@ -97,8 +97,8 @@ def list_table(data_dir, search_paths=()):
     rows = []
     for name in CATALOG:
         details = dict(status_details(data_dir, name, search_paths))
-        rows.append((name, details["Estado"], details["Metodo"]))
-    return ascii_table(("PDK", "Estado", "Instalacion"), rows)
+        rows.append((name, details["Status"], details["Method"]))
+    return ascii_table(("PDK", "Status", "Installation"), rows)
 
 
 def source_for(name):
@@ -106,12 +106,12 @@ def source_for(name):
     try:
         return CATALOG[name]
     except KeyError:
-        raise ValueError(f"PDK desconocido: {name}. Usa pdk('list').") from None
+        raise ValueError(f"Unknown PDK: {name}. Use pdk('list').") from None
 
 
 def normalize_name(name):
     if not isinstance(name, str):
-        raise ValueError("Indica un PDK. Usa pdk('list').")
+        raise ValueError("Give a PDK. Use pdk('list').")
     return name.strip().lower()
 
 
@@ -139,15 +139,15 @@ def status(data_dir, name, search_paths=()):
     if current is None:
         mode = spec.get("download", "archive")
         if mode == "local":
-            return f"{name}: disponible para importar desde {spec['local_variant']} (Open PDKs/Ciel)"
-        scope = " · archivos de layout" if mode == "layout" else ""
-        return f"{name}: disponible · {spec['repository']} @ {spec['revision'][:12]}{scope}"
+            return f"{name}: available to import from {spec['local_variant']} (Open PDKs/Ciel)"
+        scope = " · layout files" if mode == "layout" else ""
+        return f"{name}: available · {spec['repository']} @ {spec['revision'][:12]}{scope}"
     managed = data_dir / "salt" / spec["folder"]
     if current == managed / spec["technology"]:
         marker = managed / REVISION_FILE
         if marker.is_file():
-            return f"{name}: instalado · {marker.read_text(encoding='utf-8').strip()}\n{managed}"
-    return f"{name}: ya hay una instalación externa\n{current}"
+            return f"{name}: installed · {marker.read_text(encoding='utf-8').strip()}\n{managed}"
+    return f"{name}: an external installation already exists\n{current}"
 
 
 def report_progress(progress, phase, **details):
@@ -216,7 +216,7 @@ def download_with_curl(executable, url, destination, progress=None):
                             process.wait()
         if result:
             detail = errors.read_text(encoding="utf-8", errors="replace").strip()
-            raise RuntimeError(f"Falló la descarga con curl (código {result}): {detail}")
+            raise RuntimeError(f"curl download failed (code {result}): {detail}")
 
 
 def download_with_urllib(url, destination, progress=None):
@@ -241,12 +241,12 @@ def download_with_urllib(url, destination, progress=None):
 def copy_source(source_dir, spec, package, progress=None):
     variant = spec.get("local_variant")
     if variant is None:
-        raise ValueError("Esta entrada solo admite la descarga del catálogo.")
+        raise ValueError("This entry only supports the catalog download.")
     if source_dir.name.lower() != variant.lower():
         source_dir = source_dir / variant
     klayout = source_dir / "libs.tech" / "klayout"
     if not (klayout / spec["technology"]).is_file():
-        raise FileNotFoundError(f"No encontré la integración de {variant} en {klayout}.")
+        raise FileNotFoundError(f"The {variant} integration was not found in {klayout}.")
     report_progress(progress, "copy")
     files = [path for path in klayout.rglob("*") if path.is_file()]
     total = sum(path.stat().st_size for path in files)
@@ -263,7 +263,7 @@ def copy_source(source_dir, spec, package, progress=None):
         return result
 
     shutil.copytree(klayout, package, copy_function=copy_file)
-    return f"importado de {source_dir}"
+    return f"imported from {source_dir}"
 
 
 def download_layout(spec, package, progress=None):
@@ -277,7 +277,7 @@ def download_layout(spec, package, progress=None):
     for extension in (".lyt", ".lyp", ".map"):
         relative = technology.with_suffix(extension)
         download_file(f"{base}/{relative}", package / relative, progress)
-    return f"{spec['revision']} (archivos de layout)"
+    return f"{spec['revision']} (layout files)"
 
 
 def create_manifest(name, spec, package):
@@ -296,7 +296,7 @@ def create_manifest(name, spec, package):
 def install(data_dir, name, search_paths=(), source_dir=None, progress=None):
     spec = source_for(name)
     if removal_record(data_dir, name).exists():
-        raise RuntimeError(f"Hay una eliminacion pendiente. Ejecuta pdk remove {name} antes de instalar.")
+        raise RuntimeError(f"A removal is pending. Run pdk remove {name} before installing.")
     if installed_technology(data_dir, name, search_paths) is not None:
         return status(data_dir, name, search_paths)
 
@@ -304,11 +304,11 @@ def install(data_dir, name, search_paths=(), source_dir=None, progress=None):
     target = salt / spec["folder"]
     salt.mkdir(parents=True, exist_ok=True)
     if target.exists() or target.is_symlink():
-        raise FileExistsError(f"Ya existe {target}.")
+        raise FileExistsError(f"{target} already exists.")
 
     mode = spec.get("download", "archive")
     if mode == "local" and source_dir is None:
-        raise ValueError(f"Indica la carpeta de {spec['local_variant']} con source=...")
+        raise ValueError(f"Give the {spec['local_variant']} folder with source=...")
 
     # Stage outside Salt so KLayout sees only the complete package.
     with TemporaryDirectory(prefix="ppdk-", dir=data_dir) as temporary:
@@ -323,7 +323,7 @@ def install(data_dir, name, search_paths=(), source_dir=None, progress=None):
 
         report_progress(progress, "install", completed=0, total=4)
         if not (package / spec["technology"]).is_file():
-            raise ValueError("La fuente no contiene una tecnología válida.")
+            raise ValueError("The source does not contain a valid technology.")
         report_progress(progress, "install", completed=1, total=4)
         create_manifest(name, spec, package)
         if normalize_name(name) == "sky130":
@@ -333,15 +333,15 @@ def install(data_dir, name, search_paths=(), source_dir=None, progress=None):
         (package / REVISION_FILE).write_text(revision + "\n", encoding="utf-8")
         report_progress(progress, "install", completed=3, total=4)
         if target.exists() or target.is_symlink():
-            raise FileExistsError(f"Ya existe {target}.")
+            raise FileExistsError(f"{target} already exists.")
         if installed_technology(data_dir, name, search_paths):
             return status(data_dir, name, search_paths)
         package.rename(target)
         report_progress(progress, "install", completed=4, total=4)
 
-    message = f"{name} instalado en {target}\nReinicia KLayout para cargar la tecnología."
+    message = f"{name} installed in {target}\nRestart KLayout to load the technology."
     if normalize_name(name) == "sky130":
-        message += "\npdk status sky130 comprueba por separado la tecnologia y las PCells (skywater130)."
+        message += "\npdk status sky130 checks the technology and the PCells (skywater130) separately."
     return message
 
 
@@ -356,17 +356,17 @@ def removal_paths(data_dir, name):
     salt = (data_dir / "salt").resolve()
     target = salt / spec["folder"]
     if target.is_symlink() or target.resolve() != target or target.parent != salt:
-        raise ValueError(f"Ruta de PDK no segura para eliminar: {target}")
+        raise ValueError(f"Unsafe PDK path for removal: {target}")
     record = removal_record(data_dir, name)
     if record.is_symlink() or (record.exists() and not record.is_file()):
-        raise ValueError(f"Registro de eliminacion no seguro: {record}")
+        raise ValueError(f"Unsafe removal record: {record}")
     return target, record
 
 
 def validate_removal_record(record, name, target):
     expected = dict(version=1, name=normalize_name(name), target=str(target))
     if json.loads(record.read_text(encoding="utf-8")) != expected:
-        raise ValueError("El registro de eliminacion no corresponde a este PDK.")
+        raise ValueError("The removal record does not belong to this PDK.")
 
 
 def matches_cached_package(data_dir, name, target):
@@ -384,12 +384,12 @@ def matches_cached_package(data_dir, name, target):
                     for entry in [*directories, *files]:
                         path = Path(root) / entry
                         if path.is_symlink() or path.resolve() != path:
-                            raise ValueError("La carpeta parcial contiene enlaces.")
+                            raise ValueError("The partial folder contains links.")
                     for filename in files:
                         path = Path(root) / filename
                         member = expected.get(prefix + path.relative_to(target).as_posix())
                         if member is None or path.stat().st_size != member.file_size:
-                            raise ValueError("El contenido parcial no coincide con el ZIP.")
+                            raise ValueError("The partial content does not match the ZIP.")
                         checksum = 0
                         with path.open("rb") as contents:
                             while True:
@@ -398,7 +398,7 @@ def matches_cached_package(data_dir, name, target):
                                     break
                                 checksum = zlib.crc32(block, checksum)
                         if checksum != member.CRC:
-                            raise ValueError("El contenido parcial no coincide con el ZIP.")
+                            raise ValueError("The partial content does not match the ZIP.")
                         matched += 1
                 if matched:
                     return True
@@ -450,7 +450,7 @@ def remove_package_worker(data_dir, name, progress=None):
         marker = target / REVISION_FILE
         marked = marker.is_file() and not marker.is_symlink()
         if not target.is_dir() or (not marked and not matches_cached_package(data_dir, name, target)):
-            raise ValueError(f"La carpeta no esta identificada como instalacion de Pocket Tools: {target}")
+            raise ValueError(f"The folder is not marked as a Pocket Tools installation: {target}")
         with record.open("x", encoding="utf-8") as output:
             json.dump(dict(version=1, name=normalize_name(name), target=str(target)), output)
     if target.exists():
@@ -470,18 +470,18 @@ def remove(data_dir, name, search_paths=(), progress=None, *, klayout_executable
     if not target.exists():
         if record.exists():
             record.unlink()
-            return f"{name}: eliminacion completada.\nReinicia KLayout para descargar la tecnologia de la sesion."
+            return f"{name}: removal completed.\nRestart KLayout to unload the technology from the session."
         current = installed_technology(data_dir, name, search_paths)
         if current is not None:
-            return f"{name}: instalación externa; no se eliminó\n{current}"
-        return f"{name}: no está instalado por Pocket Tools."
+            return f"{name}: external installation; not removed\n{current}"
+        return f"{name}: not installed by Pocket Tools."
     marker = target / REVISION_FILE
     if not target.is_dir() or marker.is_symlink():
-        raise ValueError(f"La carpeta no esta identificada como instalacion de Pocket Tools: {target}")
+        raise ValueError(f"The folder is not marked as a Pocket Tools installation: {target}")
     if not record.exists() and not marker.is_file():
         spec = source_for(name)
         if not (target / spec["technology"]).is_file() or not any(data_dir.glob("ppdk-*/source.zip")):
-            raise ValueError(f"La carpeta no esta identificada como instalacion de Pocket Tools: {target}")
+            raise ValueError(f"The folder is not marked as a Pocket Tools installation: {target}")
     report_progress(progress, "remove")
     helper = Path(__file__).with_name("pocket_pdk_remove.py").resolve()
     options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
@@ -538,8 +538,8 @@ def remove(data_dir, name, search_paths=(), progress=None, *, klayout_executable
         outcome = json.loads(result_file.read_text(encoding="utf-8")) if result_file.is_file() else {}
         if result or not outcome.get("success") or target.exists():
             detail = outcome.get("error") or errors.read_text(encoding="utf-8", errors="replace").strip()
-            raise RuntimeError(f"No se pudo completar la eliminacion: {detail}. Reintenta pdk remove {name}.")
-    return f"{name} eliminado de {target}\nReinicia KLayout para descargar la tecnología de la sesión."
+            raise RuntimeError(f"Could not complete the removal: {detail}. Retry pdk remove {name}.")
+    return f"{name} removed from {target}\nRestart KLayout to unload the technology from the session."
 
 
 def pdk_completion_options(text, cursor):
@@ -593,7 +593,7 @@ def download_archive(spec, archive, package, progress=None):
                 or S_IFMT(member.external_attr >> 16) not in (0, S_IFREG, S_IFDIR)
                 or any(PureWindowsPath(part).drive or ":" in part for part in path.parts)
             ):
-                raise ValueError(f"Ruta inesperada en el ZIP: {member.filename}")
+                raise ValueError(f"Unexpected path in the ZIP: {member.filename}")
         report_progress(progress, "extract", completed=0, total=total, files=0, total_files=total_files)
         executable = archive_extractor()
         if executable:
@@ -694,6 +694,6 @@ def extract_with_tar(executable, archive, package, members, total, total_files, 
                             process.wait()
         if result:
             detail = errors.read_text(encoding="utf-8", errors="replace").strip()
-            raise RuntimeError(f"Falló la extracción con tar (código {result}): {detail}")
+            raise RuntimeError(f"tar extraction failed (code {result}): {detail}")
     report_progress(progress, "extract", completed=total, total=total,
                     files=total_files, total_files=total_files)

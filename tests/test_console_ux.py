@@ -76,7 +76,7 @@ class ConsoleUXTests(unittest.TestCase):
             self.console.shell_busy = False
             self.console.dispatch_console("pdk restart extra")
             self.console.dispatch_console("restart extra")
-        self.assertIn("Sintaxis", output.getvalue())
+        self.assertIn("Syntax", output.getvalue())
         self.launch.assert_not_called()
         self.console.mw.close.assert_not_called()
 
@@ -102,7 +102,7 @@ class ConsoleUXTests(unittest.TestCase):
                 self.console.restart_klayout()
             self.launch.assert_called_once_with([sys.executable, "-e", "-u", str(session)], cwd=str(ROOT))
             self.assertTrue(session.is_file())
-            self.assertIn("nunca guardados", output.getvalue())
+            self.assertIn("never saved", output.getvalue())
             saved = json.loads(window.read_text(encoding="utf-8"))
             self.assertEqual(base64.b64decode(saved["geometry"]), b"geometry")
             self.assertTrue(saved["maximized"])
@@ -137,7 +137,7 @@ class ConsoleUXTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.console.dispatch_console("pdk status unknown-pdk")
         self.assertIn("ERROR", output.getvalue())
-        self.assertIn("PDK desconocido", output.getvalue())
+        self.assertIn("Unknown PDK", output.getvalue())
         self.assertNotIn("Traceback", output.getvalue())
 
     def test_other_python_input_defers_restart_and_multiline_is_unchanged(self):
@@ -168,19 +168,19 @@ class ConsoleUXTests(unittest.TestCase):
         self.assertTrue(console.restart_pending)
         submit("n")
         self.assertFalse(console.restart_pending)
-        self.assertIn("reiniciar [y/n] >> n", history)
+        self.assertIn("restart [y/n] >> n", history)
         self.assertEqual(console.histories["python"][-1], "n")
         self.launch.assert_not_called()
 
     def test_tables_wrap_and_status_distinguishes_managed_and_external(self):
-        table = pocket_pdk.ascii_table(("Campo", "Valor"), [("Ruta", "C:/My PDKs/" + "a" * 100), ("Resultado", "line 1\nline 2")])
+        table = pocket_pdk.ascii_table(("Field", "Value"), [("Path", "C:/My PDKs/" + "a" * 100), ("Result", "line 1\nline 2")])
         self.assertEqual(len(set(map(len, table.splitlines()))), 1)
         self.assertIn("line 2", table)
         self.assertIn("+", pocket_pdk.ascii_table(("Empty",), []))
         with TemporaryDirectory() as directory:
             root = Path(directory)
             details = dict(pocket_pdk.status_details(root, "sky130"))
-            self.assertEqual(details["Estado"], "Disponible")
+            self.assertEqual(details["Status"], "Available")
             spec = pocket_pdk.source_for("sky130")
             managed = root / "salt" / spec["folder"]
             technology = managed / spec["technology"]
@@ -188,9 +188,9 @@ class ConsoleUXTests(unittest.TestCase):
             technology.write_text("technology")
             (managed / pocket_pdk.REVISION_FILE).write_text("revision")
             details = dict(pocket_pdk.status_details(root, "sky130"))
-            self.assertEqual(details["Estado"], "Instalado")
-            self.assertEqual(details["Ruta"], str(managed))
-            self.assertIn("Instalado", pocket_pdk.list_table(root))
+            self.assertEqual(details["Status"], "Installed")
+            self.assertEqual(details["Path"], str(managed))
+            self.assertIn("Installed", pocket_pdk.list_table(root))
 
     def test_pdk_autocomplete_cycles_and_preserves_existing_arguments(self):
         console = self.console

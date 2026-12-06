@@ -4,15 +4,15 @@ import pya
 
 
 HELP = (
-    ("merge", "Merge nativo de la seleccion"),
-    ("boxify", "Convertir poligonos rectangulares a Box; un Undo"),
-    ("stretch", "Alternar Partial / Move; Partial modifica bordes y vertices"),
-    ("move", "Volver a Move para mover figuras completas"),
+    ("merge", "Native Merge of the selection"),
+    ("boxify", "Convert rectangular polygons into Boxes; one Undo"),
+    ("stretch", "Toggle Partial / Move; Partial edits edges and vertices"),
+    ("move", "Back to Move to move whole shapes"),
     ("union", "A union B"),
-    ("intersect", "A interseccion B"),
-    ("difference", "A menos B"),
-    ("reverse-difference", "B menos A"),
-    ("xor", "Diferencia simetrica"),
+    ("intersect", "A intersection B"),
+    ("difference", "A minus B"),
+    ("reverse-difference", "B minus A"),
+    ("xor", "Symmetric difference"),
 )
 COMMANDS = tuple(name for name, _ in HELP)
 
@@ -24,15 +24,15 @@ def value(obj, name):
 
 def editable_context(view):
     if view is None:
-        raise ValueError("Abre un layout editable primero.")
+        raise ValueError("Open an editable layout first.")
     cv = view.active_cellview()
     if not cv.is_valid() or cv.cell is None:
-        raise ValueError("Selecciona una celda activa primero.")
+        raise ValueError("Select an active cell first.")
     layout, cell = cv.layout(), cv.cell
     if not value(view, "is_editable") or not value(layout, "is_editable"):
-        raise ValueError("El layout esta en modo de solo lectura.")
+        raise ValueError("The layout is read-only.")
     if cell.is_locked() or cell.is_library_cell() or cell.is_pcell_variant():
-        raise ValueError("La celda activa no es editable (bloqueada, biblioteca o PCell).")
+        raise ValueError("The active cell is not editable (locked, library or PCell).")
     return cv, layout, cell
 
 
@@ -97,7 +97,7 @@ def boxify(view):
             view.commit()
         # Type changes invalidate selection paths; avoid leaving dangling handles.
         view.object_selection = []
-    return f"boxify: {len(planned)} convertidos; {len(selection) - len(planned)} omitidos."
+    return f"boxify: {len(planned)} converted; {len(selection) - len(planned)} skipped."
 
 
 def polygon_of(shape):
@@ -107,27 +107,27 @@ def polygon_of(shape):
         return shape.polygon.dup()
     if shape.is_path():
         return shape.path.polygon()
-    raise ValueError("Selecciona Boxes, poligonos o pistas con area; texto, aristas e instancias no son validos.")
+    raise ValueError("Select Boxes, polygons or paths with area; texts, edges and instances are not valid.")
 
 
 def boolean(view, operation):
     cv, layout, cell = editable_context(view)
     selection = list(view.object_selection)
     if len(selection) != 2:
-        raise ValueError("Selecciona exactamente dos figuras, en la celda activa y en la misma capa.")
+        raise ValueError("Select exactly two shapes, in the active cell and on the same layer.")
     shapes = [editable_shape(obj, view, cv, cell) for obj in selection]
     if any(shape is None for shape in shapes):
-        raise ValueError("Las dos figuras deben ser editables en la celda activa; se omiten instancias y otras celdas.")
+        raise ValueError("Both shapes must be editable in the active cell; instances and other cells are skipped.")
     if selection[0].layer != selection[1].layer:
-        raise ValueError("Las dos figuras deben estar en la misma capa.")
+        raise ValueError("Both shapes must be on the same layer.")
     if shapes[0] == shapes[1]:
-        raise ValueError("Selecciona dos figuras distintas.")
+        raise ValueError("Select two different shapes.")
     if selection[0].seq == selection[1].seq and operation in ("difference", "reverse-difference"):
-        raise ValueError("Orden A/B ambiguo: selecciona A primero y luego B con Shift.")
+        raise ValueError("Ambiguous A/B order: select A first, then B with Shift.")
     ordered = sorted(zip(selection, shapes), key=lambda pair: pair[0].seq)
     a, b = (pya.Region(polygon_of(pair[1])).merged() for pair in ordered)
     if a.is_empty() or b.is_empty():
-        raise ValueError("Las dos figuras deben tener area no nula.")
+        raise ValueError("Both shapes must have a non-zero area.")
     if operation == "union":
         result = a | b
     elif operation == "intersect":
@@ -139,11 +139,11 @@ def boolean(view, operation):
     elif operation == "xor":
         result = a ^ b
     else:
-        raise ValueError("Operacion booleana desconocida.")
+        raise ValueError("Unknown Boolean operation.")
     result = result.merged()
     polygons = [polygon.dup() for polygon in result.each()]
     if not polygons or any(polygon.area() <= 0 for polygon in polygons):
-        return f"{operation}: resultado vacio o sin area; las figuras se conservan."
+        return f"{operation}: empty result or no area; the shapes are kept."
     # Compute everything before opening the single editing transaction.
     properties = [value(shape, "properties") for shape in shapes]
     common = {key: item for key, item in properties[0].items()
@@ -172,7 +172,7 @@ def boolean(view, operation):
         raise
     finally:
         view.commit()
-    return f"{operation}: 2 figuras reemplazadas por {len(polygons)} poligonos; un Undo."
+    return f"{operation}: 2 shapes replaced by {len(polygons)} polygons; one Undo."
 
 
 def focus_canvas(view):
@@ -193,9 +193,9 @@ def execute(command, view):
     if command == "merge":
         editable_context(view)
         if not list(view.object_selection):
-            return "merge: seleccion vacia."
+            return "merge: empty selection."
         view.call_menu("edt::sel_union")
-        return "merge: Merge nativo ejecutado sobre la seleccion."
+        return "merge: native Merge run on the selection."
     if command == "boxify":
         return boxify(view)
     if command in ("stretch", "move"):
@@ -204,7 +204,7 @@ def execute(command, view):
         view.switch_mode("partial" if partial else "move")
         focus_canvas(view)
         if partial:
-            return ("stretch: Partial activo; mover bordes o vertices CAMBIA la forma. "
-                    "Usa move, repite stretch o pulsa Volver a Move para salir.")
-        return "Move activo: mueve figuras completas; Partial desactivado."
+            return ("stretch: Partial is active; moving edges or vertices CHANGES the shape. "
+                    "Use move, repeat stretch or press Back to Move to leave it.")
+        return "Move is active: moves whole shapes; Partial is off."
     return boolean(view, command)

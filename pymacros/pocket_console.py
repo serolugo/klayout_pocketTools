@@ -49,7 +49,7 @@ unless defined?($pocket_console_ruby_context)
 
     def view
       current = mw.current_view
-      raise "No hay un layout abierto." unless current
+      raise "No layout is open." unless current
       current
     end
 
@@ -139,7 +139,7 @@ def shell_program(marker):
         )
 
         if not executable:
-            raise RuntimeError("No se encontró PowerShell.")
+            raise RuntimeError("PowerShell was not found.")
 
         bootstrap = r"""
 [Console]::InputEncoding = [Text.UTF8Encoding]::new()
@@ -191,7 +191,7 @@ while ($null -ne ($__pc_line = [Console]::ReadLine())) {
     executable = shutil.which("bash")
 
     if not executable or not shutil.which("base64"):
-        raise RuntimeError("Se requieren Bash y base64.")
+        raise RuntimeError("Bash and base64 are required.")
 
     bootstrap = r"""
 while IFS= read -r __pc_line; do
@@ -265,9 +265,9 @@ class PocketConsole:
         self.partial_notice = pya.QWidget(body)
         notice_layout = pya.QHBoxLayout(self.partial_notice)
         notice_layout.setContentsMargins(6, 3, 6, 3)
-        notice_text = pya.QLabel("Partial activo: mover bordes o vertices cambia la forma.", self.partial_notice)
+        notice_text = pya.QLabel("Partial is active: moving edges or vertices changes the shape.", self.partial_notice)
         notice_layout.addWidget(notice_text, 1)
-        self.partial_exit = pya.QPushButton("Volver a Move", self.partial_notice)
+        self.partial_exit = pya.QPushButton("Back to Move", self.partial_notice)
         self.partial_exit.clicked = self.leave_partial
         notice_layout.addWidget(self.partial_exit)
         outer.addWidget(self.partial_notice)
@@ -355,17 +355,17 @@ class PocketConsole:
         self.wake_filter = ConsoleEventWake(self, self.dock)
         self.dock.installEventFilter(self.wake_filter)
 
-        self.write(PYTHON, "Python listo. help | merge | boxify | stretch | run('archivo.py') | restart")
+        self.write(PYTHON, "Python ready. help | merge | boxify | stretch | run('file.py') | restart")
         self.write(SHELL, self.shell_name + " — " + self.cwd)
 
         self.update_shell_prompt()
         status_tab = PYTHON
         if RUBY in self.entries:
-            self.write(RUBY, "Ruby listo. fit | mw | view | run('archivo.rb')")
+            self.write(RUBY, "Ruby ready. fit | mw | view | run('file.rb')")
         try:
             self.write(status_tab, self.bind_fit())
         except Exception as exc:
-            self.write(status_tab, "No se pudo asignar F: " + str(exc))
+            self.write(status_tab, "Could not assign F: " + str(exc))
         self.dock.show()
         self.install_console_menu()
         self.visibility_check = pya.QTimer(self.dock)
@@ -407,7 +407,7 @@ class PocketConsole:
         try:
             message = pocket_edit.execute("move", self.mw.current_view())
         except (ValueError, RuntimeError) as exc:
-            message = "[AVISO] " + str(exc)
+            message = "[WARNING] " + str(exc)
         self.write(PYTHON, message)
         self.update_partial_notice()
 
@@ -569,10 +569,10 @@ class PocketConsole:
         elif index == PYTHON:
             self.add_shortcut(entry, "Tab", self.complete_pdk)
             self.add_shortcut(entry, "Shift+Tab", lambda: self.complete_pdk(-1))
-            entry.setToolTip("help: ayuda | Tab / Shift+Tab: completar comandos de edicion, restart y PDK (experimental)")
+            entry.setToolTip("help: help | Tab / Shift+Tab: complete editing commands, restart and PDK (experimental)")
 
         elif index == RUBY:
-            entry.setToolTip("run('archivo.rb') | fit | ↑/↓: historial | Ctrl+L: limpiar")
+            entry.setToolTip("run('file.rb') | fit | ↑/↓: history | Ctrl+L: clear")
 
         self.tabs.addTab(page, title)
         self.pages[index] = page
@@ -632,7 +632,7 @@ class PocketConsole:
         current = self.mw.current_view()
 
         if current is None:
-            raise RuntimeError("No hay un layout abierto.")
+            raise RuntimeError("No layout is open.")
 
         return current
 
@@ -640,7 +640,7 @@ class PocketConsole:
         current = self.view().active_cellview()
 
         if not current.is_valid():
-            raise RuntimeError("No hay una celda activa.")
+            raise RuntimeError("No cell is active.")
 
         return current
 
@@ -678,45 +678,45 @@ class PocketConsole:
 
     def pdk(self, action=None, name=None, *, source=None):
         if action is None:
-            print(pocket_pdk.ascii_table(("Comando", "Descripcion"), [
-                ("pdk help", "Mostrar esta ayuda"),
-                ("pdk list", "Ver catalogo y estado"),
-                ("pdk status <id>", "Ver detalles y ubicacion"),
-                ("pdk install <id> [--source <ruta>]", "Descargar o importar un PDK"),
-                ("pdk remove <id>", "Eliminar la copia de Pocket Tools"),
-                ("restart / pdk restart", "Reiniciar KLayout (confirmacion y/n)"),
+            print(pocket_pdk.ascii_table(("Command", "Description"), [
+                ("pdk help", "Show this help"),
+                ("pdk list", "Show catalog and status"),
+                ("pdk status <id>", "Show details and location"),
+                ("pdk install <id> [--source <path>]", "Download or import a PDK"),
+                ("pdk remove <id>", "Remove the Pocket Tools copy"),
+                ("restart / pdk restart", "Restart KLayout (y/n confirmation)"),
             ]))
-            print('Tambien: pdk("list"), pdk("status", "sky130"), restart().')
+            print('Also: pdk("list"), pdk("status", "sky130"), restart().')
             return
         if action == "restart":
             if name is not None or source is not None:
-                raise ValueError("Sintaxis: pdk('restart')")
+                raise ValueError("Syntax: pdk('restart')")
             self.request_restart()
             return
         if action not in ("list", "status", "install", "remove"):
-            raise ValueError("Acción desconocida. Usa pdk() para ver los comandos.")
+            raise ValueError("Unknown action. Use pdk() to list the commands.")
 
         app = pya.Application.instance()
         data_dir = Path(app.application_data_path()).resolve()
         search_paths = tuple(Path(path).resolve() for path in app.klayout_path())
         if action == "list":
             print(pocket_pdk.list_table(data_dir, search_paths))
-            print("Detalles: pdk status <id> | Instalar: pdk install <id>")
+            print("Details: pdk status <id> | Install: pdk install <id>")
             return
 
         spec = pocket_pdk.source_for(name)
         if action == "status":
-            print(pocket_pdk.ascii_table(("Campo", "Valor"), pocket_pdk.status_details(data_dir, name, search_paths, runtime=pya)))
+            print(pocket_pdk.ascii_table(("Field", "Value"), pocket_pdk.status_details(data_dir, name, search_paths, runtime=pya)))
             return
         if self.pdk_installing:
-            print("Ya hay una operación de PDK en curso.")
+            print("A PDK operation is already running.")
             return
 
         if action == "remove" and source is not None:
-            raise ValueError("Sintaxis: pdk('remove', PDK); remove no admite source.")
+            raise ValueError("Syntax: pdk('remove', PDK); remove does not accept source.")
         source_dir = Path(source).expanduser().resolve() if source is not None else None
         if action == "install" and spec.get("download") == "local" and source_dir is None:
-            print(f"Indica source=... con la carpeta de {spec['local_variant']}.")
+            print(f"Give source=... with the folder of {spec['local_variant']}.")
             return
 
         last_progress = [None, 0.0]
@@ -746,10 +746,10 @@ class PocketConsole:
                     )
             except Exception as exc:
                 success = False
-                verb = "eliminar" if action == "remove" else "instalar"
-                message = f"No se pudo {verb} {name}: {exc}"
+                verb = "remove" if action == "remove" else "install"
+                message = f"Could not {verb} {name}: {exc}"
             self.enqueue_event("pdk", dict(name=name, action=action, success=success, message=message,
-                                           restart=success and "Reinicia KLayout" in message))
+                                           restart=success and "Restart KLayout" in message))
 
         self.pdk_installing = True
         self.update_pdk_progress({"phase": "prepare"})
@@ -761,26 +761,26 @@ class PocketConsole:
             self.timer.stop()
             self.pdk_progress.hide()
             raise
-        print(f"[EN CURSO] {action} {name}\nEl progreso aparece abajo; puedes seguir usando la consola.")
+        print(f"[RUNNING] {action} {name}\nProgress is shown below; you can keep using the console.")
 
     def request_restart(self):
         if self.pdk_installing:
-            print("[ESPERA] Hay una operacion de PDK en curso. Reinicia cuando termine.")
+            print("[WAIT] A PDK operation is running. Restart when it finishes.")
             return
         if self.shell_busy:
-            print("[ESPERA] Hay un comando de shell en curso. Reinicia cuando termine.")
+            print("[WAIT] A shell command is running. Restart when it finishes.")
             return
         self.restart_pending = True
-        print("Reiniciar KLayout ahora? [y/n]\nKLayout preguntara por los cambios sin guardar.")
+        print("Restart KLayout now? [y/n]\nKLayout will ask about unsaved changes.")
 
     def restart_klayout(self):
         if self.pdk_installing or self.shell_busy:
-            print("[ESPERA] Termina la operacion en curso antes de reiniciar.")
+            print("[WAIT] Let the running operation finish before restarting.")
             return
         app = pya.Application.instance()
         executable = str(qt_value(app, "applicationFilePath"))
         if not Path(executable).is_file():
-            raise RuntimeError("No se encontro el ejecutable de KLayout.")
+            raise RuntimeError("The KLayout executable was not found.")
         arguments = [executable]
         if app.is_editable():
             arguments.append("-e")
@@ -791,7 +791,7 @@ class PocketConsole:
             arguments += ["-u", str(session)]
         # QWidget.close() returns False when the user cancels the save dialog.
         if not self.mw.close():
-            print("[CANCELADO] KLayout sigue abierto.")
+            print("[CANCELLED] KLayout is still open.")
             self.discard_restart_session(session)
             self.discard_restart_session(window)
             return
@@ -810,12 +810,12 @@ class PocketConsole:
         if not any(files):
             return None
         if not all(files):
-            print("[AVISO] Los layouts nunca guardados no se pueden reabrir.")
+            print("[WARNING] Layouts that were never saved cannot be reopened.")
         path = Path(pya.Application.instance().application_data_path()) / RESTART_SESSION
         try:
             self.mw.save_session(str(path))
         except Exception as exc:
-            print("[AVISO] No se pudo guardar la sesion; se reinicia sin reabrir: " + str(exc))
+            print("[WARNING] Could not save the session; restarting without reopening: " + str(exc))
             return None
         return path
 
@@ -830,7 +830,7 @@ class PocketConsole:
                 "fullscreen": bool(state & int(pya.Qt.WindowFullScreen)),
             }), encoding="utf-8")
         except Exception as exc:
-            print("[AVISO] No se pudo guardar la posicion de la ventana: " + str(exc))
+            print("[WARNING] Could not save the window position: " + str(exc))
             return None
         return path
 
@@ -854,7 +854,7 @@ class PocketConsole:
             elif data.get("maximized"):
                 self.mw.showMaximized()
         except Exception as exc:
-            print("Pocket Console: no se pudo restaurar la ventana: " + str(exc))
+            print("Pocket Console: could not restore the window: " + str(exc))
             return False
         return True
 
@@ -872,7 +872,7 @@ class PocketConsole:
             if stripped.lower() in ("y", "yes", "s", "si", "sí"):
                 self.restart_klayout()
                 return True
-            print("Reinicio pospuesto. Usa restart cuando quieras reiniciar.")
+            print("Restart postponed. Use restart when you want to restart.")
             if stripped.lower() in ("", "n", "no"):
                 return True
         if stripped == "restart":
@@ -886,36 +886,36 @@ class PocketConsole:
                 print(pocket_edit.execute(stripped, self.mw.current_view()))
                 self.update_partial_notice()
             except (ValueError, RuntimeError) as exc:
-                print("[AVISO] " + str(exc))
+                print("[WARNING] " + str(exc))
             return True
         return self.dispatch_pdk(command)
 
     def show_help(self):
-        print("Comandos de edicion (solos en py >>):")
+        print("Editing commands (on their own in py >>):")
         for name, description in pocket_edit.HELP:
             print("  " + name.ljust(20) + description)
-        print("A = primer clic; B = segundo clic con Shift. Misma capa y celda editable.")
-        print("restart             Reiniciar KLayout (y/n) y reabrir los layouts abiertos")
-        print("Bindkeys: M Move | K Ruler | S Stretch | E Setup; cambiar o agregar comandos en Pocket Tools > Bindkeys…")
-        print("Python normal: pya, mw, view(), cv(), fit(), run('archivo.py'), clear()")
-        print("PDK: Work in progress - experimental, no recomendado por ahora.")
+        print("A = first click; B = second click with Shift. Same layer and editable cell.")
+        print("restart             Restart KLayout (y/n) and reopen the open layouts")
+        print("Bindkeys: M Move | K Ruler | S Stretch | E Setup; change them or add commands in Pocket Tools > Bindkeys…")
+        print("Plain Python: pya, mw, view(), cv(), fit(), run('file.py'), clear()")
+        print("PDK: Work in progress - experimental, not recommended for now.")
         self.execute_pdk_command()
 
     def update_pdk_progress(self, event):
         """Solo se llama desde el hilo de la interfaz."""
         phase = event["phase"]
         labels = {
-            "prepare": "Preparando PDK…",
-            "extract": "Extrayendo PDK…",
-            "copy": "Copiando desde carpeta local…",
-            "install": "Instalando PDK…",
-            "remove": "Eliminando PDK…",
+            "prepare": "Preparing PDK…",
+            "extract": "Extracting PDK…",
+            "copy": "Copying from local folder…",
+            "install": "Installing PDK…",
+            "remove": "Removing PDK…",
         }
         self.pdk_progress_bar.setRange(0, 0)
         if phase == "download":
             downloaded = event["downloaded"]
             total = event["total"]
-            label = f"Descargando PDK: {downloaded / 1048576:.1f} MB"
+            label = f"Downloading PDK: {downloaded / 1048576:.1f} MB"
             if total:
                 percent = min(100, int(downloaded * 100 / total))
                 label += f" / {total / 1048576:.1f} MB ({percent}%)"
@@ -930,7 +930,7 @@ class PocketConsole:
                 self.pdk_progress_bar.setValue(percent)
                 label += f" {percent}%"
             if "total_files" in event:
-                unit = "elementos" if phase == "remove" else "archivos"
+                unit = "items" if phase == "remove" else "files"
                 label += f" · {event['files']}/{event['total_files']} {unit}"
             if phase in ("extract", "copy") and "completed" in event:
                 label += f" · {event['completed'] / 1048576:.1f} MB"
@@ -958,8 +958,8 @@ class PocketConsole:
             return False
 
         syntax = (
-            "Sintaxis: pdk help | pdk list | pdk status <id> | "
-            "pdk install <id> [--source <ruta>] | pdk remove <id> | pdk restart"
+            "Syntax: pdk help | pdk list | pdk status <id> | "
+            "pdk install <id> [--source <path>] | pdk remove <id> | pdk restart"
         )
         lexer = shlex.shlex(command, posix=True)
         lexer.whitespace_split = True
@@ -1003,7 +1003,7 @@ class PocketConsole:
         try:
             self.pdk(*args, **kwargs)
         except (ValueError, OSError, RuntimeError) as exc:
-            print(pocket_pdk.ascii_table(("Estado", "Detalle"), [("ERROR", str(exc))]))
+            print(pocket_pdk.ascii_table(("Status", "Detail"), [("ERROR", str(exc))]))
 
     def complete_pdk(self, direction=1):
         if self.more:
@@ -1045,7 +1045,7 @@ class PocketConsole:
     def run_command(self, command):
         """Run a bindkey command as if typed in py >>, keeping the user's input."""
         if self.python_busy or self.more or self.restart_pending:
-            raise RuntimeError("Termina el bloque Python o la pregunta y/n pendiente en la consola.")
+            raise RuntimeError("Finish the pending Python block or y/n question in the console first.")
         return self.execute_python(command)
 
     def execute_python(self, command=None):
@@ -1062,7 +1062,7 @@ class PocketConsole:
         self.remember(PYTHON, command)
         self.write(
             PYTHON,
-            ("... " if self.more else "reiniciar [y/n] >> "
+            ("... " if self.more else "restart [y/n] >> "
              if self.restart_pending else "py >> ") + command,
         )
 
@@ -1087,7 +1087,7 @@ class PocketConsole:
         except SystemExit:
             self.console.resetbuffer()
             self.more = False
-            self.write(PYTHON, "Usa la X para ocultar la consola.")
+            self.write(PYTHON, "Use the X to hide the console.")
 
         except BaseException:
             stream.write(traceback.format_exc())
@@ -1105,7 +1105,7 @@ class PocketConsole:
             self.write(PYTHON, output)
 
         self.prompts[PYTHON].setText(orange_prompt(
-            "..." if self.more else "reiniciar [y/n] >>" if self.restart_pending else "py >>"
+            "..." if self.more else "restart [y/n] >>" if self.restart_pending else "py >>"
         ))
         return output
 
@@ -1209,10 +1209,10 @@ end
 
         self.entries[SHELL].setToolTip(
             location
-            + "\nTab / Shift+Tab: autocompletar"
-            + "\n↑/↓: historial"
-            + "\nCtrl+L: limpiar"
-            + "\nCtrl+Shift+C: terminar sesión"
+            + "\nTab / Shift+Tab: complete"
+            + "\n↑/↓: history"
+            + "\nCtrl+L: clear"
+            + "\nCtrl+Shift+C: end session"
         )
 
     def start_shell(self):
@@ -1286,8 +1286,8 @@ end
         if self.shell_busy:
             self.write(
                 SHELL,
-                "Hay un comando en ejecución. "
-                "Ctrl+Shift+C termina la sesión.",
+                "A command is running. "
+                "Ctrl+Shift+C ends the session.",
             )
             return
 
@@ -1518,18 +1518,18 @@ end
                 self.timer.stop()
                 self.pdk_progress.hide()
                 if isinstance(value, dict):
-                    self.write(PYTHON, pocket_pdk.ascii_table(("Campo", "Resultado"), [
-                        ("PDK", value["name"]), ("Operacion", value["action"]),
-                        ("Estado", "OK" if value["success"] else "ERROR"),
-                        ("Detalle", value["message"]),
+                    self.write(PYTHON, pocket_pdk.ascii_table(("Field", "Result"), [
+                        ("PDK", value["name"]), ("Operation", value["action"]),
+                        ("Status", "OK" if value["success"] else "ERROR"),
+                        ("Detail", value["message"]),
                     ]))
                     if value["restart"]:
                         self.restart_pending = True
-                        self.write(PYTHON, "Reiniciar KLayout ahora? [y/n]\n"
-                                   "Responde al terminar el bloque Python si hay uno pendiente.\n"
-                                   "Otra entrada pospone el reinicio; tambien puedes usar restart.")
+                        self.write(PYTHON, "Restart KLayout now? [y/n]\n"
+                                   "Answer after finishing any pending Python block.\n"
+                                   "Any other input postpones the restart; you can also use restart.")
                         if not self.more:
-                            self.prompts[PYTHON].setText(orange_prompt("reiniciar [y/n] >>"))
+                            self.prompts[PYTHON].setText(orange_prompt("restart [y/n] >>"))
                 else:
                     self.write(PYTHON, value)
 
@@ -1549,7 +1549,7 @@ end
                 self.completion_cache = None
                 self.write(
                     SHELL,
-                    "[Sesión terminada. El siguiente comando abrirá una nueva.]",
+                    "[Session ended. The next command starts a new one.]",
                 )
 
         if self.pdk_installing:
@@ -1605,8 +1605,8 @@ end
                 if "fit" in path.lower()
             ]
             raise RuntimeError(
-                "No encontré la acción zoom_fit. "
-                "Acciones disponibles relacionadas: "
+                "The zoom_fit action was not found. "
+                "Related available actions: "
                 + repr(related)
             )
 
@@ -1626,7 +1626,7 @@ end
         updated[target] = "F"
         mw.set_key_bindings(updated)
 
-        return "Fit asignado a F: " + target
+        return "Fit assigned to F: " + target
 
 
 # Retirar una instancia anterior en lugar de mostrar código viejo.
@@ -1634,14 +1634,14 @@ previous = getattr(pya, "_pocket_console_v1", None)
 
 if previous is not None:
     if getattr(previous, "pdk_installing", False):
-        raise RuntimeError("Espera a que termine la operación del PDK.")
+        raise RuntimeError("Wait for the PDK operation to finish.")
 
     process = getattr(previous, "proc", None)
 
     if process is not None and process.poll() is None:
         raise RuntimeError(
-            "Termina la sesión anterior con exit, "
-            "o reinicia KLayout antes de cargar esta versión."
+            "End the previous session with exit, "
+            "or restart KLayout before loading this version."
         )
 
     previous.timer.stop()
