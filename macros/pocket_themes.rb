@@ -1,7 +1,7 @@
 # $autorun
 
 module PocketThemes
-  ROOT = "view_menu.pocket_tools"
+  ROOT = "pocket_tools"
   MENU = "#{ROOT}.themes"
   THEMES = {
     "dark" => {
@@ -328,7 +328,11 @@ module PocketThemes
     @fusion_applied = true
     menu.delete_item(MENU) if menu.is_valid?(MENU)
     menu.delete_item("view_menu.pocket_themes") if menu.is_valid?("view_menu.pocket_themes")
-    menu.insert_menu("view_menu.end", "pocket_tools", "Pocket Tools") unless menu.is_valid?(ROOT)
+    # Top-level menu next to Macros; earlier versions placed it under View.
+    menu.delete_item("view_menu.pocket_tools") if menu.is_valid?("view_menu.pocket_tools")
+    unless menu.is_valid?(ROOT)
+      menu.insert_menu(menu.is_valid?("help_group") ? "help_group" : "end", "pocket_tools", "Pocket Tools")
+    end
     menu.insert_menu("#{ROOT}.end", "themes", "Themes")
     @actions = {}
     THEMES.each do |key, colors|

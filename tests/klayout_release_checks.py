@@ -532,15 +532,19 @@ class ReleaseChecks(unittest.TestCase):
         ruby = pya.Interpreter.ruby_interpreter()
         if ruby is not None:
             ruby.eval_string((ROOT / "macros/pocket_themes.rb").read_text(encoding="utf-8"))
-            self.assertTrue(mw.menu().is_valid("view_menu.pocket_tools.themes"))
-            self.assertTrue(mw.menu().is_valid("view_menu.pocket_tools.consoles"))
+            self.assertTrue(mw.menu().is_valid("pocket_tools.themes"))
+            self.assertTrue(mw.menu().is_valid("pocket_tools.consoles"))
+            # Top-level, right after Macros, and no longer under View.
+            top = mw.menu().items("")
+            self.assertEqual(top.index("pocket_tools"), top.index("macros_menu") + 1)
+            self.assertFalse(mw.menu().is_valid("view_menu.pocket_tools"))
         console.timer.stop()
         console.dock.hide()
         # The opposite startup order and console reload must preserve Themes.
         runpy.run_path(str(ROOT / "pymacros/pocket_console.py"))
         console = pya._pocket_console_v1
         if ruby is not None:
-            self.assertTrue(mw.menu().is_valid("view_menu.pocket_tools.themes"))
+            self.assertTrue(mw.menu().is_valid("pocket_tools.themes"))
         expected = ["Python"] + (["Ruby"] if ruby is not None else []) + [console.shell_name]
         self.assertEqual([console.tabs.tabText(i) for i in range(console.tabs.count)], expected)
         self.assertEqual(console.tabs.currentIndex, 0)

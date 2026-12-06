@@ -1,7 +1,7 @@
 mw = RBA::MainWindow.instance
 
-# M, K, S and E belong to View > Pocket Tools > Bindkeys and are not touched here.
-pocket_keys = mw.get_key_bindings.select { |action, _| action.start_with?("view_menu.pocket_tools.tools.") }
+# M, K, S and E belong to Pocket Tools > Bindkeys and are not touched here.
+pocket_keys = mw.get_key_bindings.select { |action, _| action.start_with?("pocket_tools.tools.") }
                 .map { |_, shortcut| shortcut.upcase }.reject(&:empty?)
 
 bindings = {

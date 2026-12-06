@@ -77,7 +77,7 @@ PCells de SKY130 ni sus dependencias; el gestor sigue siendo experimental.
   volver desde otras aplicaciones.
 
 - Bindkeys: pulsar M, K, S y E con el lienzo enfocado; abrir
-  View → Pocket Tools → Bindkeys…, capturar una tecla nueva y comprobar su
+  Pocket Tools → Bindkeys…, capturar una tecla nueva y comprobar su
   aspecto con cada tema.
 
 **No se creó ningún tag.** El historial paramétrico no forma parte de 1.0.

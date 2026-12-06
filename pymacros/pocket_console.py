@@ -391,9 +391,13 @@ class PocketConsole:
 
     def install_console_menu(self):
         menu = self.mw.menu()
-        root = "view_menu.pocket_tools"
+        root = "pocket_tools"
+        # Top-level menu next to Macros; earlier versions placed it under View.
+        if menu.is_valid("view_menu.pocket_tools"):
+            menu.delete_item("view_menu.pocket_tools")
         if not menu.is_valid(root):
-            menu.insert_menu("view_menu.end", "pocket_tools", "Pocket Tools")
+            menu.insert_menu("help_group" if menu.is_valid("help_group") else "end",
+                             "pocket_tools", "Pocket Tools")
         branch = root + ".consoles"
         if menu.is_valid(branch):
             menu.delete_item(branch)
@@ -799,7 +803,7 @@ class PocketConsole:
             print("  " + name.ljust(20) + description)
         print("A = primer clic; B = segundo clic con Shift. Misma capa y celda editable.")
         print("restart             Reiniciar KLayout con confirmacion y/n")
-        print("Bindkeys: M Move | K Ruler | S Stretch | E Setup; cambiar o agregar comandos en View > Pocket Tools > Bindkeys…")
+        print("Bindkeys: M Move | K Ruler | S Stretch | E Setup; cambiar o agregar comandos en Pocket Tools > Bindkeys…")
         print("Python normal: pya, mw, view(), cv(), fit(), run('archivo.py'), clear()")
         print("PDK: Work in progress - experimental, no recomendado por ahora.")
         self.execute_pdk_command()

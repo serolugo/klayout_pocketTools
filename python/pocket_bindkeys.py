@@ -1,7 +1,7 @@
 """Configurable bindkeys for Pocket Tools (KLayout 0.30.12).
 
 Built-in tools (Move, Ruler, Stretch, Setup) and user commands are Pocket
-actions under View > Pocket Tools > Tools, so their keys show in the menu and
+actions under Pocket Tools > Tools (next to Macros), so their keys show in the menu and
 in KLayout's own key binding list. A user command is the text typed in the
 console's py >> prompt: a Pocket command such as boxify or a Python line such
 as fit(). Applying a key frees it from other actions; the original binding is
@@ -16,7 +16,8 @@ import pya
 import pocket_edit
 
 
-ROOT = "view_menu.pocket_tools"
+ROOT = "pocket_tools"
+LEGACY_ROOT = "view_menu.pocket_tools"
 TOOLS_MENU = ROOT + ".tools"
 DIALOG_ITEM = ROOT + ".bindkeys"
 SETUP_PATH = "file_menu.setup"
@@ -166,8 +167,12 @@ class BindkeyManager:
 
     def install_menu(self):
         menu = self.mw.menu()
+        # Top-level menu next to Macros; earlier versions placed it under View.
+        if menu.is_valid(LEGACY_ROOT):
+            menu.delete_item(LEGACY_ROOT)
         if not menu.is_valid(ROOT):
-            menu.insert_menu("view_menu.end", "pocket_tools", "Pocket Tools")
+            menu.insert_menu("help_group" if menu.is_valid("help_group") else "end",
+                             "pocket_tools", "Pocket Tools")
         for path in (TOOLS_MENU, DIALOG_ITEM):
             if menu.is_valid(path):
                 menu.delete_item(path)

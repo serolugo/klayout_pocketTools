@@ -13,12 +13,12 @@ Themes, consoles, layer search, editing commands and bindkeys for KLayout 0.30.1
 
 **Method 2.** Open **Tools → Manage Packages**, find Pocket Tools and install it. (not available yet)
 
-- **View → Pocket Tools → Themes:** Dark, Light, Graphite, Solarized Dark and
+- **Pocket Tools → Themes:** Dark, Light, Graphite, Solarized Dark and
   Solarized Light. The last theme is saved; layer colors are configured separately.
   DRC descriptions use light blue in dark themes for readability; light themes
   retain native blue. The DRC tree keeps native status colors, including green
   for rules with no outstanding errors. Marker and layer colors are unchanged.
-- **View → Pocket Tools → Consoles:** show or hide Python, Ruby and
+- **Pocket Tools → Consoles:** show or hide Python, Ruby and
   PowerShell/Bash independently. Python opens first. If you hide every console,
   restore the dock by enabling any console from this menu. Hiding a tab preserves
   its session and history. Windows uses PowerShell; Linux uses Bash.
@@ -31,15 +31,15 @@ Themes, consoles, layer search, editing commands and bindkeys for KLayout 0.30.1
 <summary>Show the theme and console menus</summary>
 
 <p align="center">
-  <img src="images/select_theme.png" alt="View → Pocket Tools → Themes" width="420"><br>
+  <img src="images/select_theme.png" alt="Pocket Tools → Themes" width="420"><br>
   <strong>Choose a theme</strong><br>
-  View → Pocket Tools → Themes
+  Pocket Tools → Themes
 </p>
 
 <p align="center">
-  <img src="images/show_console.png" alt="View → Pocket Tools → Consoles with all three consoles enabled" width="420"><br>
+  <img src="images/show_console.png" alt="Pocket Tools → Consoles with all three consoles enabled" width="420"><br>
   <strong>Show or hide consoles</strong><br>
-  View → Pocket Tools → Consoles
+  Pocket Tools → Consoles
 </p>
 
 </details>
@@ -136,8 +136,8 @@ Pocket Tools assigns one-key bindkeys at startup:
 | **S** | Stretch: toggle Partial and Move, like the `stretch` command. |
 | **E** | Setup: KLayout preferences (File → Setup). |
 
-The tools also appear in **View → Pocket Tools → Tools**. To change them, open
-**View → Pocket Tools → Bindkeys…**, click a field and press the new key; **×**
+The tools also appear in **Pocket Tools → Tools**. To change them, open
+**Pocket Tools → Bindkeys…**, click a field and press the new key; **×**
 leaves a tool without a key and **Restaurar predeterminados** returns to M/K/S/E. The
 dialog blocks duplicates and lists other KLayout actions that use the same key:
 saving frees the key from them, and their original binding comes back when
@@ -150,7 +150,7 @@ command (`boxify`, `xor`, `reverse-difference`…) or one line of Python (`fit()
 `run('my_macro.py')`). Pressing the key runs it in the Python console, shows the
 result there and in the status bar, and leaves your current input untouched. It
 does not run while a multiline Python block or a `y/n` question is pending.
-Custom commands also appear in **View → Pocket Tools → Tools**; **Quitar**
+Custom commands also appear in **Pocket Tools → Tools**; **Quitar**
 removes a row. Restoring defaults only resets M/K/S/E.
 
 For the rest of the Lugo bindkey profile, run `macros/pocket_bindkeys.rb` from
