@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pya
 
+import pocket_config
 import pocket_edit
 
 
@@ -233,6 +234,10 @@ class BindkeyManager:
                     for i, (action, item) in enumerate(zip(self.custom_actions, custom))]
         for path, _, key in targets:
             changes[path] = key
+        # KLayout's own bindings go back when it closes (see pocket_config).
+        keeper = pocket_config.guard()
+        if keeper is not None:
+            keeper.keep_bindings(changes)
         self.mw.set_key_bindings(changes)
         for _, action, key in targets:
             # The binding update covers menu paths; set the action too in case

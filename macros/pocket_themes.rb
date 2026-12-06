@@ -309,6 +309,50 @@ module PocketThemes
     @dwm_set_attribute = false
   end
 
+  # KLayout writes its settings file when the main window closes. The canvas
+  # color goes back to the user's own right before that, so removing the
+  # package leaves KLayout as it was; each start applies the theme again.
+  class CloseGuard < RBA::QObject
+    def eventFilter(widget, event)
+      PocketThemes.before_close if event.type == RBA::QEvent::Close
+      false
+    end
+  end
+
+  def self.theme_backgrounds
+    THEMES.values.map { |colors| colors.fetch(:base).downcase }
+  end
+
+  def self.remember_background
+    return if @original_background
+    current = RBA::Application.instance.get_config("background-color").to_s
+    # A theme color here was left by an older Pocket Tools: KLayout's own is "auto".
+    themed = current.empty? || theme_backgrounds.include?(current.downcase)
+    @original_background = themed ? "auto" : current
+  end
+
+  def self.before_close
+    app = RBA::Application.instance
+    themed = app.get_config("background-color").to_s
+    # A color picked in Setup while the theme was on is the user's: keep it.
+    return unless theme_backgrounds.include?(themed.downcase)
+    app.set_config("background-color", @original_background || "auto")
+    # Closing can be cancelled (unsaved layouts): then the theme stays.
+    @reapply_background = themed
+    @reapply_timer ||= RBA::QTimer.new(RBA::MainWindow.instance).tap do |timer|
+      timer.setSingleShot(true)
+      timer.timeout do
+        if @reapply_background && RBA::MainWindow.instance.isVisible
+          RBA::Application.instance.set_config("background-color", @reapply_background)
+        end
+        @reapply_background = nil
+      end
+    end
+    @reapply_timer.start(0)
+  rescue StandardError => e
+    warn "Pocket Themes: #{e.message}"
+  end
+
   def self.preference_path
     File.join(RBA::Application.instance.application_data_path, "pocket-theme.txt")
   end
@@ -388,6 +432,11 @@ module PocketThemes
   def self.install
     menu = RBA::MainWindow.instance.menu
     @original_css ||= RBA::QApplication.instance.styleSheet.to_s
+    remember_background
+    unless @close_guard
+      @close_guard = CloseGuard.new(RBA::MainWindow.instance)
+      RBA::MainWindow.instance.installEventFilter(@close_guard)
+    end
     RBA::QApplication.setStyle("Fusion") unless @fusion_applied
     @fusion_applied = true
     menu.delete_item(MENU) if menu.is_valid?(MENU)

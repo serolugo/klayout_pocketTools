@@ -2,6 +2,7 @@
 
 import pya
 
+import pocket_config
 import pocket_layer_presets
 
 
@@ -33,6 +34,9 @@ class LayerSearch(pya.QObject):
         self.original_show_source = view.get_config("layers-always-show-source")
         if self.original_show_source is None:
             self.original_show_source = pya.Application.instance().get_config("layers-always-show-source")
+        keeper = pocket_config.guard()
+        if keeper is not None:
+            keeper.keep_config("layers-always-show-source", self.original_show_source or "false")
         view.set_config("layers-always-show-source", "true")
         self.native_frame = qt_value(native, "parent")
         self.original_text = str(qt_value(native, "text"))
