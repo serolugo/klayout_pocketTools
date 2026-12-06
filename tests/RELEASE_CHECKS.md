@@ -81,8 +81,12 @@ temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
   Ctrl+Shift+P and focuses the box.
 - Multiline console input (5 December 2026): Shift+Enter adds a line with the
   indentation kept (one level more after `:`), Shift+Tab dedents, the input
-  grows and shrinks back; Enter runs the Python block and echoes the final
-  expression; ↑ on the first line recalls the block and inside it moves the
+  keeps a fixed one-line height with a contrasting bar color taken from the
+  theme palette, its text line level with the prompt and a slim line bar at the
+  left of the prompt only while the block has more than one line; Enter runs the Python block and echoes the final
+  expression; ↑ on the first line recalls the block
+  and keeps what was being typed, which ↓ brings back; with nothing older ↑
+  leaves the input as it is and inside it moves the
   cursor; syntax errors and exceptions are reported; lines pasted into a
   pending `...` block continue it; Ruby runs a three-line block. Reloading the
   console no longer leaves the old visibility timer running.

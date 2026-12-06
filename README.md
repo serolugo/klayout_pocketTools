@@ -87,7 +87,10 @@ outside a pending Python block. `py >>` is the initial prompt and `...`
 indicates continuation.
 
 **Multiline input** in all three consoles: **Shift+Enter** starts a new line
-and **Enter** runs everything at once. The input grows up to 8 lines. Pasted
+and **Enter** runs everything at once. The input stays one line high and
+scrolls for longer blocks, with a slim orange bar at the left of the prompt that
+shows there are more lines; the input bar is lighter than the output in
+dark themes and darker in light ones, following the theme. Pasted
 code keeps its lines. In Python the new line keeps the indentation (one level
 more after `:`), **Tab / Shift+Tab** indent and dedent inside a block, and the
 value of a final expression is shown, like the interactive prompt. Typing a

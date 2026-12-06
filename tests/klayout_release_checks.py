@@ -731,7 +731,26 @@ class ReleaseChecks(unittest.TestCase):
         def text():
             return edit.value(entry, "text")
 
-        one_line = entry.height
+        app.process_events()
+        fixed = entry.height
+        # The input bar stands out from the output: lighter in dark themes, darker in light ones.
+        bar = edit.value(entry, "parent")
+        palette = edit.value(pya.QApplication, "palette")
+        base = palette.color(pya.QPalette.Base)
+        expected = "#%02x%02x%02x" % tuple(round(edit.value(base, c) + (edit.value(palette.color(pya.QPalette.Text), c) - edit.value(base, c)) * 0.14) for c in ("red", "green", "blue"))
+        self.assertIn("background: " + expected, bar.styleSheet)
+        self.assertNotEqual(expected, edit.value(base, "name"))
+        self.assertNotIn("solid", bar.styleSheet)  # No border around the bar.
+        metrics = pya.QFontMetrics(edit.value(entry, "font"))
+        self.assertLess(fixed, 2 * edit.value(metrics, "lineSpacing") + 8)  # One line high.
+        lines = [c for c in edit.value(bar, "children") if edit.value(c, "objectName") == "PocketConsoleLines"][0]
+        prompt = console.prompts["python"]
+        self.assertFalse(edit.value(lines, "isVisible"))  # A single line: no line bar.
+        # The prompt text starts on the same pixel row as the input line.
+        line_top = edit.value(entry, "viewport").mapTo(bar, pya.QPoint(0, 0)).y
+        prompt_top = edit.value(prompt, "y") + edit.value(edit.value(prompt, "contentsRect"), "top")
+        self.assertEqual(line_top, prompt_top)
+        self.assertTrue(int(edit.value(prompt, "alignment")) & int(pya.Qt.AlignTop))
         entry.setText("")
         entry.insertPlainText("total = 0")
         key(pya.Qt.Key_Return, pya.Qt.ShiftModifier)
@@ -745,13 +764,25 @@ class ReleaseChecks(unittest.TestCase):
         entry.insertPlainText("total")
         self.assertEqual(text(), "total = 0\nfor i in range(4):\n    total += i\ntotal")
         app.process_events()
-        self.assertGreater(entry.height, one_line)
+        self.assertEqual(entry.height, fixed)  # Several lines, same height.
+        self.assertTrue(edit.value(lines, "isVisible"))  # The line bar shows there is more.
+        self.assertEqual(edit.value(lines, "maximum"), 3)
+        # The handle follows the cursor line, and dragging it moves the cursor.
+        self.assertEqual(edit.value(lines, "value"), 3)
+        key(pya.Qt.Key_Up)
+        self.assertEqual(edit.value(lines, "value"), 2)
+        lines.setValue(0)
+        self.assertTrue(entry.on_first_line())
+        entry.moveCursor(pya.QTextCursor.End)
+        self.assertEqual(edit.value(lines, "value"), 3)
+        self.assertEqual(edit.value(lines, "x") < edit.value(prompt, "x"), True)
         # Enter runs the whole block and echoes the final expression.
         key(pya.Qt.Key_Return)
         self.assertEqual(console.namespace["total"], 6)
         self.assertEqual(text(), "")
         app.process_events()
-        self.assertEqual(entry.height, one_line)
+        self.assertEqual(entry.height, fixed)
+        self.assertFalse(edit.value(lines, "isVisible"))
         output = edit.value(console.outputs["python"], "toPlainText")
         self.assertIn("py >> total = 0\n  ... for i in range(4):", output)
         self.assertTrue(output.rstrip().endswith("6"), output[-200:])
@@ -780,6 +811,22 @@ class ReleaseChecks(unittest.TestCase):
         console.execute_python()
         self.assertFalse(console.more)
         self.assertEqual(console.namespace["pasted"], 6)
+        # ↑ keeps the command being written and ↓ brings it back.
+        entry.setText("draft = 1")
+        key(pya.Qt.Key_Up)
+        self.assertNotEqual(text(), "draft = 1")
+        key(pya.Qt.Key_Down)
+        self.assertEqual(text(), "draft = 1")
+        # With nothing older, ↑ leaves the input untouched.
+        for _ in range(len(console.histories["python"]) + 2):
+            key(pya.Qt.Key_Up)
+        oldest = text()
+        key(pya.Qt.Key_Up)
+        self.assertEqual(text(), oldest)
+        for _ in range(len(console.histories["python"]) + 2):
+            key(pya.Qt.Key_Down)
+        self.assertEqual(text(), "draft = 1")
+        entry.setText("")
         if "ruby" in console.entries:
             console.entries["ruby"].setText("a = 2\nb = a * 3\nb")
             console.execute_ruby()

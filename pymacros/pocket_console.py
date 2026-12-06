@@ -1,6 +1,7 @@
 # $autorun
 
 import ast
+import math
 import base64
 import code
 import contextlib
@@ -118,14 +119,14 @@ class ConsoleClickFocus(pya.QObject):
 
 
 class ConsoleInput(pya.QPlainTextEdit):
-    """Command input that grows to several lines.
+    """Command input one line high; a block of several lines scrolls inside.
 
     Enter runs the whole text; Shift+Enter starts a new line. It keeps the
     QLineEdit calls the console uses (text, setText, cursorPosition...), with
     positions in UTF-16 units like QLineEdit.
     """
 
-    MAX_LINES = 8
+    LINES = 1
     INDENT = "    "
 
     def __init__(self, parent):
@@ -133,9 +134,11 @@ class ConsoleInput(pya.QPlainTextEdit):
         self.setFrameShape(pya.QFrame.NoFrame)
         self.setLineWrapMode(pya.QPlainTextEdit.NoWrap)
         self.setHorizontalScrollBarPolicy(pya.Qt.ScrollBarAlwaysOff)
-        self.setVerticalScrollBarPolicy(pya.Qt.ScrollBarAsNeeded)
+        # The line bar at the left of the prompt shows the scrolling instead.
+        self.setVerticalScrollBarPolicy(pya.Qt.ScrollBarAlwaysOff)
         self.setTabChangesFocus(False)
-        qt_value(self, "document").setDocumentMargin(3)
+        # No document margin: the viewport margins place the single visible line.
+        qt_value(self, "document").setDocumentMargin(0)
         self.textChanged = self.fit_height
         self.height_changed = None
         self.fit_height()
@@ -183,14 +186,117 @@ class ConsoleInput(pya.QPlainTextEdit):
         self.insertPlainText("\n" + indent)
 
     def fit_height(self):
-        lines = max(1, min(self.MAX_LINES, int(qt_value(qt_value(self, "document"), "blockCount"))))
+        # Fixed: only the font can change it, never the amount of text.
         spacing = int(qt_value(qt_value(self, "fontMetrics"), "lineSpacing"))
-        # One line keeps the classic bar height whatever the font metrics.
-        height = 26 if lines == 1 else lines * spacing + 8
-        if height != qt_value(self, "height") or qt_value(self, "minimumHeight") != height:
+        height = max(26, self.LINES * spacing + 8)
+        # Center the line vertically, the same as the prompt label next to it.
+        # The viewport is exactly one line (as laid out, with its leading): the
+        # next one does not peek in and a single line needs no scrolling.
+        first = qt_value(qt_value(self, "document"), "firstBlock")
+        line = int(math.ceil(qt_value(self.blockBoundingRect(first), "height"))) or spacing
+        # Qt counts a line as shown only with one spare pixel under it.
+        line = max(spacing, line) + 1
+        top = max(0, (height - line) // 2)
+        self.line_top = top
+        self.setViewportMargins(3, top, 0, max(0, height - top - line))
+        if (height != qt_value(self, "height") or qt_value(self, "minimumHeight") != height
+                or getattr(self, "placed_top", None) != top):
+            self.placed_top = top
             self.setFixedHeight(height)
             if self.height_changed is not None:
                 self.height_changed(height)
+
+
+class LineBar(pya.QScrollBar):
+    """Slim bar at the left of the prompt: it shows up when the input has more
+    than one line and its handle follows the line the cursor is on. Dragging
+    it moves the cursor to that line."""
+
+    def __init__(self, entry, parent):
+        super().__init__(pya.Qt.Vertical, parent)
+        self.entry = entry
+        self.setObjectName("PocketConsoleLines")
+        self.setFixedWidth(6)
+        self.setFocusPolicy(pya.Qt.NoFocus)
+        self.setCursor(pya.QCursor(pya.Qt.ArrowCursor))
+        self.setPageStep(1)
+        policy = qt_value(self, "sizePolicy")
+        policy.setRetainSizeWhenHidden(True)  # The prompt does not move.
+        self.setSizePolicy(policy)
+        self.following = False
+        entry.cursorPositionChanged = self.follow_cursor
+        entry.blockCountChanged = lambda count: self.follow_cursor()
+        self.valueChanged = self.move_cursor
+        self.follow_cursor()
+
+    def follow_cursor(self):
+        lines = int(qt_value(self.entry, "blockCount"))
+        line = int(qt_value(qt_value(self.entry, "textCursor"), "blockNumber"))
+        self.following = True
+        try:
+            self.setRange(0, max(0, lines - 1))
+            self.setValue(line)
+        finally:
+            self.following = False
+        self.setVisible(lines > 1)
+
+    def move_cursor(self, value):
+        if self.following:
+            return
+        cursor = qt_value(self.entry, "textCursor")
+        if int(qt_value(cursor, "blockNumber")) == value:
+            return
+        block = qt_value(self.entry, "document").findBlockByNumber(value)
+        cursor.setPosition(int(qt_value(block, "position")))
+        self.entry.setTextCursor(cursor)
+
+
+def contrast_color(amount=0.14):
+    """The base color moved toward the text color: lighter in dark themes,
+    darker in light ones."""
+    palette = qt_value(pya.QApplication, "palette")
+    base = palette.color(pya.QPalette.Base)
+    text = palette.color(pya.QPalette.Text)
+    mix = [round(qt_value(base, c) + (qt_value(text, c) - qt_value(base, c)) * amount)
+           for c in ("red", "green", "blue")]
+    return "#%02x%02x%02x" % tuple(mix)
+
+
+class InputBarStyle(pya.QObject):
+    """Keeps the input bar in a contrasting color that follows the theme."""
+
+    EVENTS = None
+
+    def __init__(self, bar, parent):
+        super().__init__(parent)
+        self.bar = bar
+        self.color = None
+        if InputBarStyle.EVENTS is None:
+            InputBarStyle.EVENTS = {int(pya.QEvent.PaletteChange), int(pya.QEvent.ApplicationPaletteChange),
+                                    int(pya.QEvent.Show), int(pya.QEvent.Polish)}
+        self.apply()
+
+    def apply(self):
+        color = contrast_color()
+        if color == self.color:
+            return
+        self.color = color
+        self.bar.setStyleSheet(
+            "QWidget#PocketConsoleInput { background: %s; border: 0; }"
+            "QWidget#PocketConsoleInput QPlainTextEdit, QWidget#PocketConsoleInput QLabel"
+            " { background: %s; border: 0; }"
+            "QScrollBar#PocketConsoleLines { background: %s; border: 0; width: 6px; margin: 0; }"
+            "QScrollBar#PocketConsoleLines::handle:vertical"
+            " { background: %s; border-radius: 3px; min-height: 6px; }"
+            "QScrollBar#PocketConsoleLines::add-line, QScrollBar#PocketConsoleLines::sub-line"
+            " { height: 0; border: 0; background: none; }"
+            "QScrollBar#PocketConsoleLines::add-page, QScrollBar#PocketConsoleLines::sub-page"
+            " { background: none; }" % (color, color, contrast_color(0.08), PROMPT_COLOR))
+
+    def eventFilter(self, watched, event):
+        if int(qt_value(event, "type")) in InputBarStyle.EVENTS:
+            self.apply()
+        return False
 
 
 class ConsoleInputKeys(pya.QObject):
@@ -210,7 +316,12 @@ class ConsoleInputKeys(pya.QObject):
         return True
 
     def eventFilter(self, watched, event):
-        if qt_value(event, "type") != pya.QEvent.KeyPress:
+        kind = int(qt_value(event, "type"))
+        if kind in (int(pya.QEvent.FontChange), int(pya.QEvent.StyleChange),
+                    int(pya.QEvent.Polish), int(pya.QEvent.Show)):
+            self.entry.fit_height()  # The stylesheet font arrives after creation.
+            return False
+        if kind != int(pya.QEvent.KeyPress):
             return False
         key = int(qt_value(event, "key"))
         modifiers = int(qt_value(event, "modifiers"))
@@ -379,6 +490,8 @@ class PocketConsole:
 
         self.histories = {}
         self.positions = {}
+        # What was being typed before going up through the history.
+        self.drafts = {}
         self.outputs = {}
         self.entries = {}
         self.prompts = {}
@@ -642,10 +755,10 @@ class PocketConsole:
         # Barra inferior: altura fija, fuera del área desplazable.
         input_bar = pya.QWidget(page)
         input_bar.setObjectName("PocketConsoleInput")
-        input_bar.setFixedHeight(30)  # Grows with multiline input.
+        input_bar.setAttribute(pya.Qt.WA_StyledBackground, True)
 
         input_layout = pya.QHBoxLayout(input_bar)
-        input_layout.setContentsMargins(6, 0, 6, 0)
+        input_layout.setContentsMargins(6, 3, 6, 3)
         input_layout.setSpacing(6)
 
         prompt = pya.QLabel(input_bar)
@@ -655,12 +768,27 @@ class PocketConsole:
 
         entry = ConsoleInput(input_bar)
         entry.setObjectName("PocketConsoleEntry")
-        prompt.setFixedHeight(26)
+        lines = LineBar(entry, input_bar)
 
+        input_layout.addWidget(lines, 0)
         input_layout.addWidget(prompt, 0, pya.Qt.AlignTop)
         input_layout.addWidget(entry, 1)
-        entry.height_changed = lambda height, bar=input_bar: bar.setFixedHeight(height + 4)
+
+        prompt.setAlignment(pya.Qt.AlignLeft | pya.Qt.AlignTop)
+
+        def fit_bar(height, bar=input_bar, prompt=prompt, lines=lines, entry=entry):
+            # The prompt text starts where the input line starts.
+            prompt.setContentsMargins(0, entry.line_top, 0, 0)
+            prompt.setFixedHeight(height)
+            lines.setFixedHeight(height)
+            bar.setFixedHeight(height + 7)
+
+        entry.height_changed = fit_bar
         entry.fit_height()
+        fit_bar(qt_value(entry, "height"))
+        bar_style = InputBarStyle(input_bar, self.dock)
+        self.click_focus_filters.append(bar_style)
+        input_bar.installEventFilter(bar_style)
 
         # Stretch cero: esta barra no aumenta de altura.
         layout.addWidget(input_bar, 0)
@@ -744,24 +872,31 @@ class PocketConsole:
                 history.append(command)
 
         self.positions[index] = len(history)
+        self.drafts_of()[index] = ""
+
+    def drafts_of(self):
+        if not hasattr(self, "drafts"):
+            self.drafts = {}
+        return self.drafts
 
     def history(self, index, delta):
         history = self.histories[index]
+        entry = self.entries[index]
+        current = self.positions[index]
 
-        position = max(
-            0,
-            min(
-                len(history),
-                self.positions[index] + delta,
-            ),
-        )
+        position = max(0, min(len(history), current + delta))
+        if position == current:
+            return  # Nothing older or newer: keep the input as it is.
+
+        if current == len(history):
+            # Leaving the command being written: keep it to come back to.
+            self.drafts_of()[index] = entry.text()
 
         self.positions[index] = position
-
-        self.entries[index].setText(
+        entry.setText(
             history[position]
             if position < len(history)
-            else ""
+            else self.drafts_of().get(index, "")
         )
 
     def view(self):
