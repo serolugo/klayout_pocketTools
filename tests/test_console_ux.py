@@ -27,14 +27,16 @@ class ConsoleUXTests(unittest.TestCase):
         self.ns = dict(pocket_pdk=pocket_pdk, shlex=shlex, Path=Path, queue=queue,
                        subprocess=SimpleNamespace(Popen=self.launch), PYTHON="python",
                        qt_value=lambda obj, name: getattr(obj, name), orange_prompt=lambda text: text,
-                       code=code, contextlib=contextlib, io=io, os=os, sys=sys)
+                       code=code, contextlib=contextlib, io=io, os=os, sys=sys,
+                       RESTART_SESSION="pocket-restart-session.lys")
         self.ns["pya"] = SimpleNamespace(Application=SimpleNamespace(instance=lambda: self.app))
         exec(compile(ast.Module(body=[node], type_ignores=[]), "<console>", "exec"), self.ns)
         self.console = self.ns["PocketConsole"].__new__(self.ns["PocketConsole"])
         self.console.pdk_installing = self.console.shell_busy = self.console.more = False
         self.console.restart_pending = False
         self.console.cwd = str(ROOT)
-        self.console.mw = SimpleNamespace(close=Mock(return_value=True), show=Mock())
+        self.console.mw = SimpleNamespace(close=Mock(return_value=True), show=Mock(),
+                                          views=Mock(return_value=0), save_session=Mock())
 
     def test_restart_requires_yes_and_honors_save_cancellation(self):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -69,6 +71,35 @@ class ConsoleUXTests(unittest.TestCase):
         self.assertIn("Sintaxis", output.getvalue())
         self.launch.assert_not_called()
         self.console.mw.close.assert_not_called()
+
+    def test_restart_reopens_saved_layouts_through_a_session(self):
+        def view(*names):
+            cellviews = [SimpleNamespace(filename=lambda name=name: name) for name in names]
+            return SimpleNamespace(cellviews=lambda: len(cellviews), cellview=lambda i: cellviews[i])
+        views = [view("C:/designs/chip.gds"), view("")]
+        mw = self.console.mw
+        mw.views.return_value = len(views)
+        mw.view = lambda i: views[i]
+        mw.save_session.side_effect = lambda path: Path(path).write_text("session")
+        with TemporaryDirectory() as data:
+            self.app.application_data_path = lambda: data
+            session = Path(data) / "pocket-restart-session.lys"
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                mw.close.return_value = False
+                self.console.restart_klayout()
+                self.assertFalse(session.exists())  # Cancelled: nothing left behind.
+                mw.close.return_value = True
+                self.console.restart_klayout()
+            self.launch.assert_called_once_with([sys.executable, "-e", "-u", str(session)], cwd=str(ROOT))
+            self.assertTrue(session.is_file())
+            self.assertIn("nunca guardados", output.getvalue())
+            # Only unsaved layouts: restart without a session.
+            self.launch.reset_mock()
+            views[:] = [view("")]
+            mw.views.return_value = 1
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.console.restart_klayout()
+            self.launch.assert_called_once_with([sys.executable, "-e"], cwd=str(ROOT))
 
     def test_launcher_failure_restores_the_window(self):
         self.launch.side_effect = OSError("launcher unavailable")

@@ -470,6 +470,41 @@ class ReleaseChecks(unittest.TestCase):
             console.timer.stop()
             console.dock.hide()
 
+    def test_restart_session_reopens_layout_cell_and_zoom(self):
+        import tempfile
+        runpy.run_path(str(ROOT / "pymacros/pocket_console.py"))
+        console = pya._pocket_console_v1
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                gds = Path(folder) / "chip.gds"
+                child = self.layout.create_cell("CHILD")
+                child.shapes(self.layer).insert(pya.Box(0, 0, 500, 500))
+                self.layout.write(str(gds))
+                mw.close_all()
+                mw.load_layout(str(gds), 1)
+                view = mw.current_view()
+                view.active_cellview().cell = view.cellview(0).layout().cell("CHILD")
+                view.zoom_box(pya.DBox(0.1, 0.1, 0.3, 0.3))
+                box = view.box()  # Adjusted to the window aspect ratio.
+                session = console.save_restart_session()
+                self.assertIsNotNone(session)
+                text = session.read_text(encoding="utf-8")
+                self.assertIn("chip.gds", text)
+                self.assertIn("CHILD", text)
+                mw.close_all()
+                mw.restore_session(str(session))
+                view = mw.current_view()
+                self.assertEqual(view.active_cellview().cell_name, "CHILD")
+                self.assertTrue(view.box().to_itype(1e-6) == box.to_itype(1e-6), repr((view.box(), box)))
+                console.discard_restart_session(session)
+                self.assertFalse(session.exists())
+                mw.close_all()
+                mw.create_layout(1)
+                self.assertIsNone(console.save_restart_session())
+        finally:
+            console.timer.stop()
+            console.dock.hide()
+
     def test_console_menu_dispatch_multiline_and_version(self):
         namespace = runpy.run_path(str(ROOT / "pymacros/pocket_console.py"))
         console = pya._pocket_console_v1

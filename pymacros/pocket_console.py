@@ -31,6 +31,7 @@ PYTHON = "python"
 SHELL = "shell"
 PROMPT_COLOR = "#E5A044"
 VERSION = "1.0"
+RESTART_SESSION = "pocket-restart-session.lys"
 
 RUBY_BOOTSTRAP = r"""
 require 'stringio'
@@ -762,15 +763,44 @@ class PocketConsole:
         arguments = [executable]
         if app.is_editable():
             arguments.append("-e")
+        # Closing destroys the views, so record the session first.
+        session = self.save_restart_session()
+        if session is not None:
+            arguments += ["-u", str(session)]
         # QWidget.close() returns False when the user cancels the save dialog.
         if not self.mw.close():
             print("[CANCELADO] KLayout sigue abierto.")
+            self.discard_restart_session(session)
             return
         try:
             subprocess.Popen(arguments, cwd=self.cwd)
         except OSError:
+            self.discard_restart_session(session)
             self.mw.show()
             raise
+
+    def save_restart_session(self):
+        """Save open layouts, cells, zoom and layers; None if nothing reopens."""
+        views = [self.mw.view(i) for i in range(self.mw.views())]
+        files = [view.cellview(i).filename() for view in views for i in range(view.cellviews())]
+        if not any(files):
+            return None
+        if not all(files):
+            print("[AVISO] Los layouts nunca guardados no se pueden reabrir.")
+        path = Path(pya.Application.instance().application_data_path()) / RESTART_SESSION
+        try:
+            self.mw.save_session(str(path))
+        except Exception as exc:
+            print("[AVISO] No se pudo guardar la sesion; se reinicia sin reabrir: " + str(exc))
+            return None
+        return path
+
+    def discard_restart_session(self, session):
+        if session is not None:
+            try:
+                session.unlink()
+            except OSError:
+                pass
 
     def dispatch_console(self, command):
         stripped = command.strip()
@@ -802,7 +832,7 @@ class PocketConsole:
         for name, description in pocket_edit.HELP:
             print("  " + name.ljust(20) + description)
         print("A = primer clic; B = segundo clic con Shift. Misma capa y celda editable.")
-        print("restart             Reiniciar KLayout con confirmacion y/n")
+        print("restart             Reiniciar KLayout (y/n) y reabrir los layouts abiertos")
         print("Bindkeys: M Move | K Ruler | S Stretch | E Setup; cambiar o agregar comandos en Pocket Tools > Bindkeys…")
         print("Python normal: pya, mw, view(), cv(), fit(), run('archivo.py'), clear()")
         print("PDK: Work in progress - experimental, no recomendado por ahora.")

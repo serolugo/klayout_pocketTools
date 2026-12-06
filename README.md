@@ -87,7 +87,7 @@ blocks unchanged.
 | `difference` | Subtract B from A: A − B. |
 | `reverse-difference` | Subtract A from B: B − A. |
 | `xor` | Symmetric difference: regions belonging to exactly one shape. |
-| `restart` | Ask for confirmation to restart KLayout. |
+| `restart` | Ask for confirmation to restart KLayout and reopen the open layouts. |
 
 Python helpers: `fit()` fits the layout in view; `view()` and `cv()` return the
 active view and CellView; `run('script.py')` executes a script; `clear()` clears
@@ -122,7 +122,10 @@ for i in range(3):
 ```
 
 **↑/↓** browses history and **Ctrl+L** clears output. `restart` asks for `y/n`
-confirmation and respects KLayout's unsaved-changes dialog. The console assigns
+confirmation and respects KLayout's unsaved-changes dialog. Before closing it saves
+a KLayout session, so the new window reopens the same layouts with their cell,
+zoom and layer settings. Layouts that were never saved to a file cannot be
+reopened; if only those are open, KLayout restarts empty. The console assigns
 **F** to Fit at startup.
 
 ## Bindkeys

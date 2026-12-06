@@ -53,6 +53,10 @@ temporal. No modifica la configuración de la instancia principal.
   sin borrar la entrada del usuario; no se ejecutan con un bloque multilínea
   pendiente; se rechazan sintaxis inválida, filas vacías y teclas repetidas;
   agregar/quitar filas actualiza el menú Tools y la configuración persiste.
+- `restart` reabre los layouts: guarda una sesión antes de cerrar y la pasa con
+  `-u`; se comprobó en KLayout nativo que vuelven archivo, celda y zoom. Si se
+  cancela el cierre la sesión se borra; si solo hay layouts sin archivo, reinicia
+  sin sesión.
 - Versión de Pocket Console y `grain.xml` coinciden: 1.0.
 - Regresión del gestor: pruebas existentes; hashes SHA-256 de
   `pocket_pdk.py`, `pocket_sky130.py` y `pocket_pdk_remove.py` sin cambios.
