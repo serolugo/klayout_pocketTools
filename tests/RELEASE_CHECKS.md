@@ -38,6 +38,20 @@ temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
   and bring it back. Themes and Consoles coexist in both load orders; reloading
   the console keeps Themes.
 - Layer search: existing native integration suite.
+- Console Tab completion (6 December 2026): Unix style in both consoles. One
+  match is completed; several complete only their shared start and are listed
+  in columns (PowerShell list names for paths); no cycling. The input bar is
+  thinner (line height plus a few pixels).
+- Layer presets (6 December 2026): native suite in a temporary `KLAYOUT_HOME`.
+  A group with two layers, a hidden layer and a reordered layer come back
+  exactly after resetting the list; a layer added to the layout later is kept
+  at the end; names are sanitized, overwritten, deleted and kept per
+  technology; applying is one Undo step; the presets bar sits under the layer
+  tree (and goes away with the layer search), shows the applied name, has no border and a theme shade, has square Delete
+  and Open Folder buttons at its right with monochrome icons in the text color
+  (Delete removes the selected preset and is disabled when none is selected), lists the presets with the applied one checked and applies
+  from the menu. Visible check: menu, Save dialog, replace confirmation and
+  status message.
 - DRC contrast: native Info panel, light blue description in Dark/Graphite/
   Solarized Dark, original blue restored in Light/Solarized Light and automatic
   update when the content changes. Bold text, red errors, grey comments and

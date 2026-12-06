@@ -125,10 +125,11 @@ more after `:`), **Tab / Shift+Tab** indent and dedent inside a block, and the
 value of a final expression is shown, like the interactive prompt. Typing a
 block line by line with `...` still works.
 
-**Tab** completes commands: `bo` → `boxify`, `str` → `stretch`, `rev` →
-`reverse-difference`. When several choices match, **Tab / Shift+Tab** cycles
-through them and the output lists the alternatives. With an empty input, Tab
-offers all commands. Completion leaves Python expressions and pending multiline
+**Tab** completes commands like a Unix shell: `bo` → `boxify`, `str` →
+`stretch`, `rev` → `reverse-difference`. When several choices match, Tab
+completes only the part they all share (`pdk install gf` → `gf180mcu`) and the
+output lists the choices in columns. With an empty input, Tab lists all
+commands. Completion leaves Python expressions and pending multiline
 blocks unchanged.
 
 | Command | Action |
@@ -241,7 +242,7 @@ confirmation. Quote paths that contain spaces.
 
 Python calls also work: `pdk("status", "sky130")` and
 `pdk("install", "gf180mcuD", source=r"C:\My PDKs\gf180mcuD")`.
-**Tab / Shift+Tab** completes PDK commands and IDs. Installation and removal run
+**Tab** completes PDK commands and IDs. Installation and removal run
 in the background; read the final message and restart when prompted.
 `pdk status sky130` distinguishes installed technology from registered PCells
 and reports detected dependency errors.

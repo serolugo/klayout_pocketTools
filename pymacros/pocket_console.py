@@ -192,7 +192,7 @@ class ConsoleInput(pya.QPlainTextEdit):
     def fit_height(self):
         # Fixed: only the font can change it, never the amount of text.
         spacing = int(qt_value(qt_value(self, "fontMetrics"), "lineSpacing"))
-        height = max(26, self.LINES * spacing + 8)
+        height = max(18, self.LINES * spacing + 3)
         # Center the line vertically, the same as the prompt label next to it.
         # The viewport is exactly one line (as laid out, with its leading): the
         # next one does not peek in and a single line needs no scrolling.
@@ -862,7 +862,7 @@ class PocketConsole:
         input_bar.setAttribute(pya.Qt.WA_StyledBackground, True)
 
         input_layout = pya.QHBoxLayout(input_bar)
-        input_layout.setContentsMargins(6, 3, 6, 3)
+        input_layout.setContentsMargins(6, 2, 6, 2)
         input_layout.setSpacing(6)
 
         prompt = pya.QLabel(input_bar)
@@ -885,7 +885,7 @@ class PocketConsole:
             prompt.setContentsMargins(0, entry.line_top, 0, 0)
             prompt.setFixedHeight(height)
             lines.setFixedHeight(height)
-            bar.setFixedHeight(height + 7)
+            bar.setFixedHeight(height + 4)
 
         entry.height_changed = fit_bar
         entry.fit_height()
@@ -922,13 +922,11 @@ class PocketConsole:
         self.add_shortcut(entry, "Ctrl+Shift+C", self.stop_shell)
         if index == PYTHON:
             keys["tab"] = self.complete_python
-            keys["backtab"] = lambda: self.complete_python(-1)
-            entry.setToolTip("help: help | Tab / Shift+Tab: complete editing commands, restart, PDK and shell"
+            entry.setToolTip("help: help | Tab: complete editing commands, restart, PDK and shell"
                              " commands | Shift+Enter: new line | Ctrl+Shift+C: end the shell session")
 
         elif index == RUBY:
             keys["tab"] = lambda: self.complete_shell(RUBY)
-            keys["backtab"] = lambda: self.complete_shell(RUBY, -1)
             entry.setToolTip("run('file.rb') | fit | ↑/↓: history | Ctrl+L: clear | Shift+Enter: new line"
                              " | Tab: complete shell commands | Ctrl+Shift+C: end the shell session")
 
@@ -1379,42 +1377,76 @@ class PocketConsole:
         except (ValueError, OSError, RuntimeError) as exc:
             print(pocket_pdk.ascii_table(("Status", "Detail"), [("ERROR", str(exc))]))
 
+    @staticmethod
+    def common_prefix(matches):
+        """The longest start shared by every match (case-insensitive, spelled
+        as the first match)."""
+        first = matches[0]
+        size = len(first)
+        for match in matches[1:]:
+            size = min(size, len(match))
+            for index in range(size):
+                if first[index].lower() != match[index].lower():
+                    size = index
+                    break
+        return first[:size]
+
+    @staticmethod
+    def option_columns(items, width=100):
+        """Options in columns, filled down and then across like ls."""
+        cell = max(len(item) for item in items) + 2
+        columns = max(1, width // cell)
+        rows = -(-len(items) // columns)
+        lines = []
+        for row in range(rows):
+            line = "".join(items[index].ljust(cell)
+                           for index in range(row, len(items), rows))
+            lines.append(line.rstrip())
+        return "\n".join(lines)
+
+    def options_width(self, owner):
+        """Characters that fit on one line of owner's output."""
+        try:
+            output = self.outputs[owner]
+            metrics = qt_value(output, "fontMetrics")
+            pixels = qt_value(qt_value(output, "viewport"), "width")
+            return max(20, int(pixels) // max(1, int(qt_value(metrics, "averageCharWidth"))) - 2)
+        except Exception:
+            return 100
+
+    def show_options(self, owner, items):
+        self.write(owner, self.option_columns(list(items), self.options_width(owner)))
+
     def complete_pdk(self, direction=1):
+        """Tab completes like a Unix shell: a single match is completed; with
+        several, the start they share is completed and they are listed."""
         if self.more:
             return
         entry = self.entries[PYTHON]
         text = str(qt_value(entry, "text"))
         qt_cursor = int(qt_value(entry, "cursorPosition"))
         cursor = len(text.encode("utf-16-le")[:qt_cursor * 2].decode("utf-16-le"))
-        cache = self.pdk_completion_cache
-        if (cache and len(cache["matches"]) > 1 and text == cache["shown"]
-                and cursor == cache["cursor"]):
-            cache["choice"] = (cache["choice"] + direction) % len(cache["matches"])
+        start, end, matches = pocket_pdk.pdk_completion_options(text, cursor)
+        # Complete only a standalone command, never a Python expression or
+        # arguments. Delegate PDK subcommands and paths to the existing helper.
+        if not text[:start].strip() and not text[end:].strip():
+            prefix = text[start:cursor].lower()
+            options = ("help",) + self.EDIT_COMMANDS + ("restart", "pdk")
+            matches = [option for option in options if option.startswith(prefix)]
+        matches = list(dict.fromkeys(matches))
+        if not matches:
+            return
+        suffix = text[end:]
+        if len(matches) == 1:
+            replacement = matches[0] + ("" if suffix else " ")
         else:
-            start, end, matches = pocket_pdk.pdk_completion_options(text, cursor)
-            # Complete only a standalone command, never a Python expression or
-            # arguments. Delegate PDK subcommands and paths to the existing helper.
-            if not text[:start].strip() and not text[end:].strip():
-                prefix = text[start:cursor].lower()
-                options = ("help",) + self.EDIT_COMMANDS + ("restart", "pdk")
-                matches = [option for option in options if option.startswith(prefix)]
-            if not matches:
-                self.pdk_completion_cache = None
+            self.show_options(PYTHON, matches)
+            replacement = self.common_prefix(matches)
+            if len(replacement) <= end - start:
                 return
-            cache = dict(original=text, start=start, end=end, matches=matches,
-                         choice=0 if direction > 0 else len(matches) - 1)
-            self.pdk_completion_cache = cache
-            if len(matches) > 1:
-                self.write(PYTHON, "Options: " + " | ".join(matches))
-        replacement = cache["matches"][cache["choice"]]
-        suffix = cache["original"][cache["end"]:]
-        if not suffix:
-            replacement += " "
-        shown = cache["original"][:cache["start"]] + replacement + suffix
-        cursor = cache["start"] + len(replacement)
+        shown = text[:start] + replacement + suffix
         entry.setText(shown)
-        entry.setCursorPosition(utf16_length(shown[:cursor]))
-        cache.update(shown=shown, cursor=cursor)
+        entry.setCursorPosition(utf16_length(shown[:start + len(replacement)]))
 
     def run_command(self, command):
         """Run a bindkey command as if typed in the Python tab, keeping the user's input."""
@@ -1719,20 +1751,22 @@ end
             self.shell_busy = False
             self.write(owner, traceback.format_exc())
 
-    def apply_completion(self, direction):
+    def apply_completion(self, direction=1):
+        """Like a Unix shell: one match is completed; several are listed and
+        only the start they all share is completed."""
         cache = self.completion_cache
 
         if not cache or not cache["matches"]:
             return
 
-        if cache["choice"] is None:
-            cache["choice"] = 0 if direction > 0 else len(cache["matches"]) - 1
+        matches = cache["matches"]
+        if len(matches) == 1:
+            replacement = matches[0]
         else:
-            cache["choice"] = (
-                cache["choice"] + direction
-            ) % len(cache["matches"])
-
-        replacement = cache["matches"][cache["choice"]]
+            self.show_options(cache["owner"], cache.get("items") or matches)
+            replacement = self.common_prefix(matches)
+            if utf16_length(replacement) <= cache["length"]:
+                return
 
         original = cache["original"].encode("utf-16-le")
         start = cache["start"] * 2
@@ -1785,19 +1819,6 @@ end
         text = full_text[offset:]
         cursor = max(0, full_cursor - utf16_length(full_text[:offset]))
 
-        cache = self.completion_cache
-
-        # Pulsaciones sucesivas recorren las mismas alternativas.
-        if (
-            cache
-            and full_text == cache["shown"]
-            and full_cursor == cache["cursor"]
-            and self.cwd == cache["cwd"]
-            and cache.get("owner") == owner
-        ):
-            self.apply_completion(direction)
-            return
-
         self.completion_cache = None
 
         request = {
@@ -1833,6 +1854,10 @@ end
             matches = @(
                 $__pct_result.CompletionMatches |
                     ForEach-Object { $_.CompletionText }
+            )
+            items = @(
+                $__pct_result.CompletionMatches |
+                    ForEach-Object { $_.ListItemText }
             )
         }
     }
@@ -1912,6 +1937,15 @@ end
                         matches = data.get("matches") or []
                         if isinstance(matches, str):
                             matches = [matches]
+                        items = data.get("items") or []
+                        if isinstance(items, str):
+                            items = [items]
+                        if len(items) != len(matches):
+                            items = matches
+                        # Same completion twice (PowerShell repeats some): once.
+                        pairs = list(dict.fromkeys(zip(matches, items)))
+                        matches = [match for match, _ in pairs]
+                        items = [item for _, item in pairs]
 
                         start = int(data["start"]) + request["offset"]
                         length = int(data["length"])
@@ -1928,7 +1962,7 @@ end
                             "start": start,
                             "length": length,
                             "matches": matches,
-                            "choice": None,
+                            "items": items,
                             "shown": request["original"],
                             "cursor": request["cursor"],
                             "cwd": self.cwd,

@@ -201,85 +201,95 @@ class ConsoleUXTests(unittest.TestCase):
             self.assertEqual(details["Path"], str(managed))
             self.assertIn("Installed", pocket_pdk.list_table(root))
 
-    def test_pdk_autocomplete_cycles_and_preserves_existing_arguments(self):
+    def make_entry(self):
         console = self.console
-        console.pdk_completion_cache = None
-        class Entry:
-            text = ""
-            cursorPosition = 0
-            def setText(self, text):
-                self.text = text
-            def setCursorPosition(self, cursor):
-                self.cursorPosition = cursor
-        entry = Entry()
-        console.entries = {"python": entry}
-        suggestions = []
-        console.write = lambda tab, text: suggestions.append(text)
-        self.ns["utf16_length"] = lambda text: len(text.encode("utf-16-le")) // 2
-        def edit(text, cursor=None):
-            entry.text = text
-            entry.cursorPosition = len(text.encode("utf-16-le")) // 2 if cursor is None else cursor
-        edit("pd")
-        console.complete_pdk()
-        self.assertEqual(entry.text, "pdk ")
-        console.complete_pdk()
-        self.assertEqual(entry.text, "pdk help ")
-        console.complete_pdk()
-        self.assertEqual(entry.text, "pdk list ")
-        console.complete_pdk(-1)
-        self.assertEqual(entry.text, "pdk help ")
-        edit("pdk ins")
-        console.complete_pdk()
-        self.assertEqual(entry.text, "pdk install ")
-        console.complete_pdk(-1)
-        self.assertEqual(entry.text, "pdk install gf180mcuD ")
-        edit("pdk install sky130 --so")
-        console.complete_pdk()
-        self.assertEqual(entry.text, "pdk install sky130 --source ")
-        suffix = ' --source "C:\\My PDKs U0001f680"'
-        edit("pdk install sk130" + suffix, len("pdk install sk"))
-        console.complete_pdk()
-        self.assertEqual(entry.text, "pdk install sky130" + suffix)
-        for text in ('pdk("install", "sky")', 'pdk install sky130 --source "C:\\My PDKs"'):
-            edit(text)
-            console.complete_pdk()
-            self.assertEqual(entry.text, text)
-        edit("pdk sta")
-        console.more = True
-        console.complete_pdk()
-        self.assertEqual(entry.text, "pdk sta")
-        self.assertTrue(suggestions)
-
-    def test_edit_command_autocomplete_and_python_is_preserved(self):
-        console = self.console
-        console.pdk_completion_cache = None
         entry = SimpleNamespace(text="", cursorPosition=0)
         entry.setText = lambda text: setattr(entry, "text", text)
         entry.setCursorPosition = lambda cursor: setattr(entry, "cursorPosition", cursor)
         console.entries = {"python": entry}
-        console.write = Mock()
+        shown = []
+        console.write = lambda tab, text: shown.append(text)
+        console.outputs = {}
         self.ns["utf16_length"] = lambda text: len(text.encode("utf-16-le")) // 2
-        def complete(text, direction=1, cursor=None):
+
+        def complete(text, cursor=None):
             entry.text = text
-            entry.cursorPosition = len(text) if cursor is None else cursor
-            console.complete_pdk(direction)
+            entry.cursorPosition = len(text.encode("utf-16-le")) // 2 if cursor is None else cursor
+            console.complete_pdk()
             return entry.text
+        return entry, shown, complete
+
+    def test_pdk_autocomplete_is_unix_style_and_preserves_existing_arguments(self):
+        console = self.console
+        entry, shown, complete = self.make_entry()
+        self.assertEqual(complete("pd"), "pdk ")
+        self.assertEqual(shown, [])  # A single match: nothing listed.
+        # Several matches and nothing shared: the line stays, the options are listed.
+        self.assertEqual(complete("pdk "), "pdk ")
+        for name in ("help", "list", "status", "install", "remove", "restart"):
+            self.assertIn(name, shown[-1])
+        self.assertEqual(complete("pdk re"), "pdk re")
+        self.assertEqual(shown[-1].split(), ["remove", "restart"])
+        self.assertEqual(complete("pdk res"), "pdk restart ")
+        self.assertEqual(complete("pdk ins"), "pdk install ")
+        # Completes only up to where the options stop agreeing.
+        shown.clear()
+        self.assertEqual(complete("pdk install gf"), "pdk install gf180mcu")
+        self.assertEqual(entry.cursorPosition, len("pdk install gf180mcu"))
+        self.assertEqual(sorted(shown[-1].split()), ["gf180mcuA", "gf180mcuB", "gf180mcuC", "gf180mcuD"])
+        self.assertEqual(complete("pdk install gf180mcuD"), "pdk install gf180mcuD ")
+        self.assertEqual(complete("pdk install sky130 --so"), "pdk install sky130 --source ")
+        suffix = ' --source "C:\\My PDKs U0001f680"'
+        self.assertEqual(complete("pdk install sk130" + suffix, len("pdk install sk")), "pdk install sky130" + suffix)
+        for text in ('pdk("install", "sky")', 'pdk install sky130 --source "C:\\My PDKs"'):
+            self.assertEqual(complete(text), text)
+        console.more = True
+        self.assertEqual(complete("pdk sta"), "pdk sta")
+
+    def test_edit_command_autocomplete_and_python_is_preserved(self):
+        console = self.console
+        entry, shown, complete = self.make_entry()
         for command in ("help",) + console.EDIT_COMMANDS + ("restart",):
-            console.pdk_completion_cache = None
             self.assertEqual(complete(command[:3]), command + " ")
-        self.assertEqual(complete("re"), "reverse-difference ")
-        console.complete_pdk()
-        self.assertEqual(entry.text, "restart ")
-        console.complete_pdk(-1)
-        self.assertEqual(entry.text, "reverse-difference ")
+        shown.clear()
+        self.assertEqual(complete("re"), "re")  # reverse-difference and restart
+        self.assertEqual(shown[-1].split(), ["reverse-difference", "restart"])
         self.assertEqual(complete("boxfy", cursor=3), "boxify ")
         for text in ("boxify()", "merge = 1", "print('union')", "obj.merge", "union extra"):
             self.assertEqual(complete(text), text)
-        console.pdk_completion_cache = None
-        self.assertEqual(complete(""), "help ")
+        self.assertEqual(complete(""), "")
+        self.assertIn("boxify", shown[-1])
         console.more = True
         self.assertEqual(complete("    bo"), "    bo")
 
+    def test_common_prefix_and_option_columns(self):
+        cls = self.ns["PocketConsole"]
+        self.assertEqual(cls.common_prefix(["Get-ChildItem", "get-childitem2", "Get-Child"]), "Get-Child")
+        self.assertEqual(cls.common_prefix(["abc", "xyz"]), "")
+        self.assertEqual(cls.common_prefix(["only"]), "only")
+        text = cls.option_columns(["a", "bb", "ccc", "dddd", "e"], width=12)
+        # Cells of 6 characters, two per line, filled down then across.
+        self.assertEqual(text.split("\n"), ["a     dddd", "bb    e", "ccc"])
+        self.assertEqual(cls.option_columns(["x" * 30, "y"], width=10).split("\n"), ["x" * 30, "y"])
+
+    def test_shell_completion_lists_and_completes_the_shared_start(self):
+        console = self.console
+        entry, shown, _ = self.make_entry()
+        console.entries["ruby"] = entry
+        def tab(original, start, length, matches, items=None):
+            entry.text = original
+            console.completion_owner = "ruby"
+            console.completion_cache = dict(original=original, start=start, length=length,
+                                            matches=matches, items=items or matches,
+                                            shown=original, cursor=len(original), cwd="", owner="ruby")
+            console.apply_completion()
+            return entry.text
+        self.assertEqual(tab("git sta", 4, 3, ["status"]), "git status")
+        self.assertEqual(shown, [])
+        self.assertEqual(tab("cd Doc", 3, 3, [".\\Documents", ".\\Docker"], ["Documents", "Docker"]), "cd .\\Doc")
+        self.assertEqual(shown[-1].split(), ["Documents", "Docker"])
+        self.assertEqual(tab("ls x", 3, 1, ["xa", "yb"]), "ls x")  # Nothing shared: unchanged.
+        self.assertEqual(shown[-1].split(), ["xa", "yb"])
 
 if __name__ == "__main__":
     unittest.main()
