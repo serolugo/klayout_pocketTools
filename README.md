@@ -123,10 +123,40 @@ for i in range(3):
 
 **↑/↓** browses history and **Ctrl+L** clears output. `restart` asks for `y/n`
 confirmation and respects KLayout's unsaved-changes dialog. The console assigns
-**F** to Fit at startup. For the full Lugo bindkey profile, run
-`macros/pocket_bindkeys.rb` from the Ruby macro editor: **M** Move, **S** Select,
-**K** ruler, **P** polygon, **B** Box, **T** text, **Ctrl+S** path and **Ctrl+D**
-clear rulers. The full profile is applied only on request.
+**F** to Fit at startup.
+
+## Bindkeys
+
+Pocket Tools assigns one-key bindkeys at startup:
+
+| Key | Tool |
+| --- | --- |
+| **M** | Move: move whole shapes. |
+| **K** | Ruler. |
+| **S** | Stretch: toggle Partial and Move, like the `stretch` command. |
+| **E** | Setup: KLayout preferences (File → Setup). |
+
+The tools also appear in **View → Pocket Tools → Tools**. To change them, open
+**View → Pocket Tools → Bindkeys…**, click a field and press the new key; **×**
+leaves a tool without a key and **Restaurar predeterminados** returns to M/K/S/E. The
+dialog blocks duplicates and lists other KLayout actions that use the same key:
+saving frees the key from them, and their original binding comes back when
+Pocket stops using it. Keys are saved in `pocket-bindkeys.json` in KLayout's data
+directory. Typing in the console or the layer search is not affected.
+
+**Custom commands.** In the same dialog, **+ Agregar comando** adds a row with a
+command and its key. The command is what you would type in `py >>`: a Pocket
+command (`boxify`, `xor`, `reverse-difference`…) or one line of Python (`fit()`,
+`run('my_macro.py')`). Pressing the key runs it in the Python console, shows the
+result there and in the status bar, and leaves your current input untouched. It
+does not run while a multiline Python block or a `y/n` question is pending.
+Custom commands also appear in **View → Pocket Tools → Tools**; **Quitar**
+removes a row. Restoring defaults only resets M/K/S/E.
+
+For the rest of the Lugo bindkey profile, run `macros/pocket_bindkeys.rb` from
+the Ruby macro editor: **P** polygon, **B** Box, **T** text, **Ctrl+S** path and
+**Ctrl+D** clear rulers. It is applied only on request and skips any key already
+used by Pocket bindkeys.
 
 ## PDK manager — experimental
 

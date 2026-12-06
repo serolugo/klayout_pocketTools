@@ -14,6 +14,7 @@ HELP = (
     ("reverse-difference", "B menos A"),
     ("xor", "Diferencia simetrica"),
 )
+COMMANDS = tuple(name for name, _ in HELP)
 
 
 def value(obj, name):

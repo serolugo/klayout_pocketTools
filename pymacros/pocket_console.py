@@ -799,6 +799,7 @@ class PocketConsole:
             print("  " + name.ljust(20) + description)
         print("A = primer clic; B = segundo clic con Shift. Misma capa y celda editable.")
         print("restart             Reiniciar KLayout con confirmacion y/n")
+        print("Bindkeys: M Move | K Ruler | S Stretch | E Setup; cambiar o agregar comandos en View > Pocket Tools > Bindkeys…")
         print("Python normal: pya, mw, view(), cv(), fit(), run('archivo.py'), clear()")
         print("PDK: Work in progress - experimental, no recomendado por ahora.")
         self.execute_pdk_command()
@@ -944,15 +945,22 @@ class PocketConsole:
         entry.setCursorPosition(utf16_length(shown[:cursor]))
         cache.update(shown=shown, cursor=cursor)
 
-    def execute_python(self):
+    def run_command(self, command):
+        """Run a bindkey command as if typed in py >>, keeping the user's input."""
+        if self.python_busy or self.more or self.restart_pending:
+            raise RuntimeError("Termina el bloque Python o la pregunta y/n pendiente en la consola.")
+        return self.execute_python(command)
+
+    def execute_python(self, command=None):
         if self.python_busy:
-            return
+            return None
 
         self.pdk_completion_cache = None
         self.python_busy = True
 
-        command = self.entries[PYTHON].text
-        self.entries[PYTHON].clear()
+        if command is None:
+            command = self.entries[PYTHON].text
+            self.entries[PYTHON].clear()
 
         self.remember(PYTHON, command)
         self.write(
@@ -985,7 +993,7 @@ class PocketConsole:
             self.write(PYTHON, "Usa la X para ocultar la consola.")
 
         except BaseException:
-            self.write(PYTHON, traceback.format_exc())
+            stream.write(traceback.format_exc())
 
         finally:
             sys.displayhook = previous_hook
@@ -995,12 +1003,14 @@ class PocketConsole:
             finally:
                 self.python_busy = False
 
-        if stream.getvalue():
-            self.write(PYTHON, stream.getvalue().rstrip("\n"))
+        output = stream.getvalue().rstrip("\n")
+        if output:
+            self.write(PYTHON, output)
 
         self.prompts[PYTHON].setText(orange_prompt(
             "..." if self.more else "reiniciar [y/n] >>" if self.restart_pending else "py >>"
         ))
+        return output
 
     def execute_ruby(self):
         if self.ruby_busy:

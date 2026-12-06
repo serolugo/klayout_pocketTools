@@ -350,6 +350,126 @@ class ReleaseChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "editables"):
             edit.boolean(self.view, "union")
 
+    def test_bindkeys_tools_dialog_and_persistence(self):
+        import pocket_bindkeys as keys
+        runpy.run_path(str(ROOT / "pymacros/pocket_keys.py"))
+        manager = pya._pocket_bindkeys
+        try:
+            manager.reset()
+            menu = mw.menu()
+            self.assertTrue(menu.is_valid(keys.DIALOG_ITEM))
+            self.assertTrue(menu.is_valid(keys.SETUP_PATH))
+            bindings = dict(mw.get_key_bindings())
+            expected = {"move": "M", "ruler": "K", "stretch": "S", "setup": "E"}
+            for tool, key in expected.items():
+                self.assertEqual(bindings[keys.TOOLS_MENU + "." + tool], key)
+                self.assertTrue(menu.is_valid(keys.TOOLS_MENU + "." + tool))
+            others = [path for path, key in bindings.items()
+                      if key.upper() in expected.values() and path not in manager.own_paths()]
+            self.assertEqual(others, [])
+            # Tools: S toggles Partial/Move, K ruler, M move.
+            modes = []
+            for tool in ("stretch", "ruler", "move", "stretch", "stretch"):
+                manager.actions[tool].trigger()
+                modes.append(self.view.mode_name())
+            self.assertEqual(modes, ["partial", "ruler", "move", "partial", "move"])
+            # A conflicting key is freed and given back when Pocket stops using it.
+            self.assertEqual(bindings["zoom_menu.select_current_cell"], "Ctrl+S")
+            manager.apply(dict(expected, stretch="Ctrl+S"))
+            self.assertEqual(dict(mw.get_key_bindings())["zoom_menu.select_current_cell"], "")
+            self.assertEqual(manager.released, {"zoom_menu.select_current_cell": "Ctrl+S"})
+            manager.reset()
+            self.assertEqual(dict(mw.get_key_bindings())["zoom_menu.select_current_cell"], "Ctrl+S")
+            self.assertEqual(manager.released, {})
+            with self.assertRaisesRegex(ValueError, "Move y Stretch"):
+                manager.apply(dict(expected, move="S"))
+            # Dialog: duplicates block saving; chords keep only the first key.
+            dialog = manager.show_dialog()
+            dialog.editors["move"].setKeySequence(pya.QKeySequence("S"))
+            self.assertFalse(dialog.save_button.enabled)
+            self.assertIn("Move y Stretch", dialog.status.text)
+            dialog.editors["move"].setKeySequence(pya.QKeySequence("Shift+M, X"))
+            self.assertEqual(dialog.current()["move"], "Shift+M")
+            dialog.editors["setup"].clear()
+            self.assertTrue(dialog.save_button.enabled)
+            self.assertTrue(dialog.save())
+            self.assertTrue(dialog.hidden)
+            self.assertEqual(manager.actions["move"].shortcut, "Shift+M")
+            self.assertEqual(manager.actions["setup"].shortcut, "")
+            saved = json.loads(manager.path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["keys"]["move"], "Shift+M")
+            # Reloading the autorun macro reads the saved keys without duplicating menus.
+            runpy.run_path(str(ROOT / "pymacros/pocket_keys.py"))
+            manager = pya._pocket_bindkeys
+            self.assertEqual(manager.keys, dict(expected, move="Shift+M", setup=""))
+            dialog = manager.show_dialog()
+            dialog.defaults_button.click()
+            self.assertEqual(dialog.current(), expected)
+            dialog.reject()
+        finally:
+            manager.reset()
+
+    def test_bindkeys_custom_commands(self):
+        import pocket_bindkeys as keys
+        runpy.run_path(str(ROOT / "pymacros/pocket_console.py"))
+        console = pya._pocket_console_v1
+        runpy.run_path(str(ROOT / "pymacros/pocket_keys.py"))
+        manager = pya._pocket_bindkeys
+        try:
+            manager.apply(keys.DEFAULTS, [{"command": "boxify", "key": "Ctrl+S"},
+                                          {"command": "hits = [1]", "key": "Shift+H"},
+                                          {"command": "reverse-difference", "key": ""}])
+            bindings = dict(mw.get_key_bindings())
+            self.assertEqual(bindings[keys.TOOLS_MENU + ".custom_0"], "Ctrl+S")
+            self.assertEqual(bindings[keys.TOOLS_MENU + ".custom_1"], "Shift+H")
+            self.assertEqual(bindings["zoom_menu.select_current_cell"], "")
+            # Commands run in py >> without touching what the user is typing.
+            self.insert(pya.Polygon(pya.Box(0, 0, 10, 10)))
+            self.select(list(self.cell.shapes(self.layer).each()))
+            console.entries["python"].setText("typing")
+            manager.custom_actions[0].trigger()
+            manager.custom_actions[1].trigger()
+            self.assertEqual(console.namespace["hits"], [1])
+            self.assertEqual(edit.value(console.entries["python"], "text"), "typing")
+            self.assertTrue(all(s.is_box() for s in self.cell.shapes(self.layer).each()))
+            self.assertIn("py >> boxify", edit.value(console.outputs["python"], "toPlainText"))
+            # A pending multiline block is never fed a bindkey command.
+            console.entries["python"].setText("for i in range(2):")
+            console.execute_python()
+            manager.custom_actions[1].trigger()
+            self.assertTrue(console.more)
+            console.entries["python"].setText("")
+            console.execute_python()
+            for bad, message in (("for x in", "no valido"), ("", "Escribe"),
+                                 ("fit()", "Move y fit")):
+                with self.assertRaisesRegex(ValueError, message):
+                    manager.apply(keys.DEFAULTS, [{"command": bad, "key": "M" if bad == "fit()" else "J"}])
+            # Dialog: add, edit and remove rows; menus follow the saved list.
+            dialog = manager.show_dialog()
+            self.assertEqual([row["command"] for row in dialog.current_custom()],
+                             ["boxify", "hits = [1]", "reverse-difference"])
+            row = dialog.add_row()
+            self.assertFalse(dialog.save_button.enabled)
+            row["command"].setText("xor")
+            row["key"].setKeySequence(pya.QKeySequence("X"))
+            self.assertTrue(dialog.save_button.enabled)
+            dialog.remove_row(dialog.custom_rows[1])
+            dialog.defaults_button.click()
+            self.assertEqual(len(dialog.custom_rows), 3)
+            self.assertTrue(dialog.save())
+            self.assertEqual([item["command"] for item in manager.custom],
+                             ["boxify", "reverse-difference", "xor"])
+            self.assertEqual(mw.menu().action(keys.TOOLS_MENU + ".custom_2").title, "xor")
+            self.assertFalse(mw.menu().is_valid(keys.TOOLS_MENU + ".custom_3"))
+            runpy.run_path(str(ROOT / "pymacros/pocket_keys.py"))
+            manager = pya._pocket_bindkeys
+            self.assertEqual(manager.custom[2], {"command": "xor", "key": "X"})
+        finally:
+            manager.apply(keys.DEFAULTS, [])
+            self.assertEqual(dict(mw.get_key_bindings())["zoom_menu.select_current_cell"], "Ctrl+S")
+            console.timer.stop()
+            console.dock.hide()
+
     def test_console_menu_dispatch_multiline_and_version(self):
         namespace = runpy.run_path(str(ROOT / "pymacros/pocket_console.py"))
         console = pya._pocket_console_v1

@@ -43,6 +43,16 @@ temporal. No modifica la configuración de la instancia principal.
   píxeles verdes en los cinco temas, selección legible y verde restaurado al
   deseleccionar. Comprobación Qt de la corrección de texto limitada al diálogo
   Salt, sin acceder a la red ni modificar paquetes instalados.
+- Bindkeys (5 de diciembre de 2026): M/K/S/E asignadas al iniciar y ninguna
+  otra acción conserva esas teclas. S alterna Partial/Move, K activa la regla y
+  M Move. Una tecla en conflicto (Ctrl+S) se libera y se restaura al dejar de
+  usarla. El diálogo bloquea duplicados, recorta secuencias a una tecla, guarda
+  `pocket-bindkeys.json` y recargar la macro lee la configuración sin duplicar
+  menús. Setup solo se verifica por ruta del menú: abre un diálogo modal.
+  Comandos personalizados: `boxify` y una línea Python se ejecutan en `py >>`
+  sin borrar la entrada del usuario; no se ejecutan con un bloque multilínea
+  pendiente; se rechazan sintaxis inválida, filas vacías y teclas repetidas;
+  agregar/quitar filas actualiza el menú Tools y la configuración persiste.
 - Versión de Pocket Console y `grain.xml` coinciden: 1.0.
 - Regresión del gestor: pruebas existentes; hashes SHA-256 de
   `pocket_pdk.py`, `pocket_sky130.py` y `pocket_pdk_remove.py` sin cambios.
@@ -65,5 +75,9 @@ PCells de SKY130 ni sus dependencias; el gestor sigue siendo experimental.
 - Mostrar/ocultar cada consola con el menú, cerrar el dock con X y recuperarlo,
   incluyendo un dock flotante y otro acoplado. Confirmar aspecto y foco al
   volver desde otras aplicaciones.
+
+- Bindkeys: pulsar M, K, S y E con el lienzo enfocado; abrir
+  View → Pocket Tools → Bindkeys…, capturar una tecla nueva y comprobar su
+  aspecto con cada tema.
 
 **No se creó ningún tag.** El historial paramétrico no forma parte de 1.0.
