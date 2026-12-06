@@ -365,16 +365,29 @@ class PocketConsole:
             self.write(status_tab, "No se pudo asignar F: " + str(exc))
         self.dock.show()
         self.install_console_menu()
+        self.visibility_check = pya.QTimer(self.dock)
+        self.visibility_check.setSingleShot(True)
+        self.visibility_check.timeout = self.sync_console_visibility
         self.dock.visibilityChanged = self.console_visibility_changed
         self.entries[status_tab].setFocus()
 
     def console_visibility_changed(self, visible):
-        # Closing the dock also clears its menu checks, so one click restores it.
-        if not visible and qt_value(self.dock, "hidden"):
+        # Restoring a window state (e.g. the session reopened by restart) hides
+        # and shows the dock in one go; decide once that has settled.
+        self.visibility_check.start(0)
+
+    def sync_console_visibility(self):
+        if qt_value(self.dock, "hidden"):
+            # Closing the dock also clears its menu checks, so one click restores it.
             for action in self.console_actions.values():
                 action.checked = False
             while qt_value(self.tabs, "count"):
                 self.tabs.removeTab(0)
+        elif not qt_value(self.tabs, "count"):
+            # Shown again with no consoles (e.g. by a window state): show them all.
+            for action in self.console_actions.values():
+                action.checked = True
+            self.toggle_console(PYTHON)
 
     def update_partial_notice(self):
         view = self.mw.current_view()
