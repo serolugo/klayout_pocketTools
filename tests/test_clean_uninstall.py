@@ -81,15 +81,23 @@ class CleanUninstallTests(unittest.TestCase):
             (home / "pocket-theme.txt").write_text("solarized_dark\n", encoding="utf-8")
             (home / "klayoutrc").write_text(
                 '<?xml version="1.0" encoding="utf-8"?>\n<config>\n'
-                " <background-color>#002b36</background-color>\n</config>\n", encoding="utf-8")
+                " <background-color>#002b36</background-color>\n"
+                " <layer-search-as-filter>true</layer-search-as-filter>\n"
+                " <layer-search-case-sensitive>false</layer-search-case-sensitive>\n"
+                "</config>\n", encoding="utf-8")
 
             session, settings = self.run_session(home)
             # While the package runs, the theme and the bindkeys are active...
             self.assertEqual(session["session"]["background"].lower(), "#002b36")
             self.assertEqual(session["session"]["move"], "M")
+            self.assertEqual(session["session"]["searches"], 1)
             # ...but KLayout's settings file keeps its own values.
             self.assertEqual(self.setting(settings, "background-color"), "auto")
             self.assertEqual(self.setting(settings, "layers-always-show-source"), "false")
+            # The native layer filter options the search bar uses are KLayout's again.
+            self.assertEqual(self.setting(settings, "layer-search-as-filter"), "false")
+            self.assertEqual(self.setting(settings, "layer-search-case-sensitive"), "true")
+            self.assertEqual(self.setting(settings, "layer-search-as-expressions"), "true")
             self.assertIn(self.binding(settings, "pocket_tools.tools.move"), ("", None))
             self.assertTrue(session["session"]["guard"])
 

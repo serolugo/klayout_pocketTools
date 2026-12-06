@@ -1,4 +1,4 @@
-# Pocket Tools 1.2
+# Pocket Tools 1.2.1
 
 Themes, consoles, layer search, editing commands and bindkeys for KLayout 0.30.12.
 
@@ -16,8 +16,9 @@ Updates appear in its **Update Packages** tab.
 
 **Removing it** (Manage Packages → Uninstall) leaves KLayout as it was after the
 next restart. Pocket does not keep its changes in KLayout's own settings: the
-theme's canvas color and the keys taken by Pocket bindkeys go back to yours
-whenever KLayout closes, and Pocket applies them again at each start. A
+theme's canvas color, the keys taken by Pocket bindkeys and the Layers panel's
+own search options (filter, case sensitivity) go back to yours whenever
+KLayout closes, and Pocket applies them again at each start. A
 canvas color you choose in **Setup** is kept. Pocket's own files in the KLayout
 folder (`pocket-theme.txt`, `pocket-bindkeys.json`, `pocket-layer-presets`)
 stay as data and can be deleted by hand. The optional `macros/pocket_bindkeys.rb`
@@ -270,7 +271,7 @@ your usual display scaling, plus showing, hiding and restoring the dock in both
 floating and docked positions. These are pending manual checks before tagging,
 not confirmed defects. See the [test report](tests/RELEASE_CHECKS.md).
 
-Package and Pocket Console version: **1.2**. The
+Package and Pocket Console version: **1.2.1**. The
 [Salt.Mine](https://sami.klayout.org/) listing uses the summary in `grain.xml`.
-Complete the Windows checks before creating the `v1.2` tag.
+Complete the Windows checks before creating the `v1.2.1` tag.
 [MIT license](LICENSE); PDKs retain their own licenses.

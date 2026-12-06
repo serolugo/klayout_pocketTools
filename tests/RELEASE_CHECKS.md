@@ -1,4 +1,4 @@
-# Pocket Tools 1.2 — checks before tagging
+# Pocket Tools 1.2.1 — checks before tagging
 
 Last run on 5 December 2026 on Windows with KLayout 0.30.13:
 
@@ -43,7 +43,10 @@ temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
   Dark canvas color left by older versions, starts KLayout (offscreen GUI) and
   closes the main window. With the package active the canvas is themed and M
   is bound, but the saved `klayoutrc` has `background-color` auto, the Pocket
-  key bindings at their default and `layers-always-show-source` false. A second
+  key bindings at their default and `layers-always-show-source` false. The
+  native Layers search options left by older versions (filter on, case
+  sensitivity off) are KLayout's defaults again, with and without a layout
+  open (the search bar sets those buttons while it runs). A second
   start themes again; a canvas color set by the user survives the theme and
   removing the package. The old code fails this test (`#002b36` != `auto`).
   Pending by hand: cancelling the close with unsaved layouts keeps the theme.
@@ -129,7 +132,7 @@ temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
   and the cached PATH lookups.
 - All user-facing text is in English (console, editing commands, bindkeys,
   layer search, settings search and PDK messages); assertions follow it.
-- Pocket Console version and `grain.xml` match: 1.2.
+- Pocket Console version and `grain.xml` match: 1.2.1.
 - Manager regression: existing tests. Only user-facing messages changed in
   `pocket_pdk.py` and `pocket_sky130.py` (translated to English).
 
@@ -138,7 +141,7 @@ startup test because the installation it expects is not available. The Windows
 junction tests do pass. This does not validate the SKY130 PCells or their
 dependencies; the manager is still experimental.
 
-## Pending in the visible Windows interface before creating v1.2
+## Pending in the visible Windows interface before creating v1.2.1
 
 - Normal start from Salt: check how the themes and search bars look at the
   usual display scaling.

@@ -6,6 +6,33 @@ import pocket_config
 import pocket_layer_presets
 
 
+# Native filter options the search bar sets: config name -> (Pocket's value,
+# KLayout's default).
+SEARCH_OPTIONS = {
+    "layer-search-as-expressions": ("true", "true"),
+    "layer-search-case-sensitive": ("false", "true"),
+    "layer-search-as-filter": ("true", "false"),
+}
+
+
+def keep_search_options():
+    """The search bar drives the Layers panel's native filter, whose options
+    KLayout saves. Their values before Pocket go back when KLayout closes
+    (pocket_config); returns them as the native buttons' checked states."""
+    keeper = pocket_config.guard()
+    app = pya.Application.instance()
+    options = []
+    for name, (pocket, stock) in SEARCH_OPTIONS.items():
+        value = str(app.get_config(name) or "")
+        # Pocket's own value was left there by an older Pocket Tools.
+        original = stock if value in ("", pocket) else value
+        if keeper is not None:
+            keeper.keep_config(name, original)
+            original = keeper.configs[name]
+        options.append(original == "true")
+    return options
+
+
 def qt_value(obj, name):
     value = getattr(obj, name)
     return value() if callable(value) else value
@@ -35,8 +62,10 @@ class LayerSearch(pya.QObject):
         if self.original_show_source is None:
             self.original_show_source = pya.Application.instance().get_config("layers-always-show-source")
         keeper = pocket_config.guard()
+        self.closing_options = keep_search_options()
         if keeper is not None:
             keeper.keep_config("layers-always-show-source", self.original_show_source or "false")
+            keeper.add_hooks(self.before_close, self.after_cancel)
         view.set_config("layers-always-show-source", "true")
         self.native_frame = qt_value(native, "parent")
         self.original_text = str(qt_value(native, "text"))
@@ -215,6 +244,14 @@ class LayerSearch(pya.QObject):
                 return True
         return False
 
+    def before_close(self):
+        if not self.disposed:
+            self.set_native_filter("", self.closing_options)
+
+    def after_cancel(self):
+        if not self.disposed:
+            self.apply()
+
     def dispose(self):
         if self.disposed:
             return
@@ -241,6 +278,8 @@ class LayerSearchManager:
         self.disposed = False
         self.controllers = {}
         self.failed = set()
+        # Registered before any layout opens, so they go back even if none does.
+        keep_search_options()
         self.timer = pya.QTimer(main_window)
         self.timer.timeout = self.scan
         self.timer.start(600)

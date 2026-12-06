@@ -18,6 +18,7 @@ def record():
         background=app.get_config("background-color"),
         move=bindings.get("pocket_tools.tools.move"),
         guard=getattr(pya, "_pocket_config_guard", None) is not None,
+        searches=len(getattr(getattr(pya, "_pocket_layer_search", None), "controllers", {})),
     )
 
 
@@ -29,6 +30,8 @@ def close():
     app.exit(0)
 
 
+# A layout is open, so the layer search drives the Layers panel's filter.
+mw.create_layout(1)
 timer = pya.QTimer(mw)
 timer.singleShot = True
 timer.timeout = close

@@ -21,6 +21,7 @@ class ConfigGuard(pya.QObject):
         self.mw = main_window
         self.bindings = {}
         self.configs = {}
+        self.hooks = []
         self.session = None
         self.timer = pya.QTimer(main_window)
         self.timer.singleShot = True
@@ -44,6 +45,19 @@ class ConfigGuard(pya.QObject):
     def keep_config(self, name, original):
         self.configs.setdefault(name, original)
 
+    def add_hooks(self, before_close, after_cancel):
+        """For state KLayout saves from its own widgets rather than from the
+        configuration: before_close puts the widgets back, after_cancel
+        restores the session if closing is cancelled."""
+        self.hooks.append((before_close, after_cancel))
+
+    def run_hooks(self, index):
+        for hook in self.hooks:
+            try:
+                hook[index]()
+            except Exception as exc:
+                print("Pocket Tools: %s" % exc)
+
     def eventFilter(self, watched, event):
         if int(qt_value(event, "type")) == int(pya.QEvent.Close):
             self.before_close()
@@ -54,6 +68,7 @@ class ConfigGuard(pya.QObject):
         current = dict(self.mw.get_key_bindings())
         self.session = ({path: current.get(path, "") for path in self.bindings},
                         {name: app.get_config(name) for name in self.configs})
+        self.run_hooks(0)
         if self.bindings:
             self.mw.set_key_bindings(dict(self.bindings))
         for name, value in self.configs.items():
@@ -72,6 +87,7 @@ class ConfigGuard(pya.QObject):
         for name, value in configs.items():
             if value is not None:
                 app.set_config(name, value)
+        self.run_hooks(1)
 
 
 def guard():
