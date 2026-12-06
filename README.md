@@ -124,7 +124,7 @@ for i in range(3):
 **↑/↓** browses history and **Ctrl+L** clears output. `restart` asks for `y/n`
 confirmation and respects KLayout's unsaved-changes dialog. Before closing it saves
 a KLayout session, so the new window reopens the same layouts with their cell,
-zoom and layer settings. Layouts that were never saved to a file cannot be
+zoom and layer settings, at the same place and still maximized if it was. Layouts that were never saved to a file cannot be
 reopened; if only those are open, KLayout restarts empty. The console assigns
 **F** to Fit at startup.
 

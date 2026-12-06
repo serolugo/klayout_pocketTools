@@ -1,4 +1,6 @@
 import ast
+import base64
+import json
 import code
 import contextlib
 import io
@@ -23,20 +25,26 @@ class ConsoleUXTests(unittest.TestCase):
         tree = ast.parse((ROOT / "pymacros/pocket_console.py").read_text(encoding="utf-8"))
         node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "PocketConsole")
         self.launch = Mock()
-        self.app = SimpleNamespace(applicationFilePath=sys.executable, is_editable=lambda: True)
+        data = TemporaryDirectory()
+        self.addCleanup(data.cleanup)
+        self.app = SimpleNamespace(applicationFilePath=sys.executable, is_editable=lambda: True,
+                                   application_data_path=lambda: data.name)
         self.ns = dict(pocket_pdk=pocket_pdk, shlex=shlex, Path=Path, queue=queue,
                        subprocess=SimpleNamespace(Popen=self.launch), PYTHON="python",
                        qt_value=lambda obj, name: getattr(obj, name), orange_prompt=lambda text: text,
                        code=code, contextlib=contextlib, io=io, os=os, sys=sys,
-                       RESTART_SESSION="pocket-restart-session.lys")
-        self.ns["pya"] = SimpleNamespace(Application=SimpleNamespace(instance=lambda: self.app))
+                       RESTART_SESSION="pocket-restart-session.lys",
+                       RESTART_WINDOW="pocket-restart-window.json", json=json, base64=base64)
+        self.ns["pya"] = SimpleNamespace(Application=SimpleNamespace(instance=lambda: self.app),
+                                         Qt=SimpleNamespace(WindowMaximized=2, WindowFullScreen=4))
         exec(compile(ast.Module(body=[node], type_ignores=[]), "<console>", "exec"), self.ns)
         self.console = self.ns["PocketConsole"].__new__(self.ns["PocketConsole"])
         self.console.pdk_installing = self.console.shell_busy = self.console.more = False
         self.console.restart_pending = False
         self.console.cwd = str(ROOT)
         self.console.mw = SimpleNamespace(close=Mock(return_value=True), show=Mock(),
-                                          views=Mock(return_value=0), save_session=Mock())
+                                          views=Mock(return_value=0), save_session=Mock(),
+                                          windowState=2, saveGeometry=b"geometry")
 
     def test_restart_requires_yes_and_honors_save_cancellation(self):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -84,15 +92,31 @@ class ConsoleUXTests(unittest.TestCase):
         with TemporaryDirectory() as data:
             self.app.application_data_path = lambda: data
             session = Path(data) / "pocket-restart-session.lys"
+            window = Path(data) / "pocket-restart-window.json"
             with contextlib.redirect_stdout(io.StringIO()) as output:
                 mw.close.return_value = False
                 self.console.restart_klayout()
                 self.assertFalse(session.exists())  # Cancelled: nothing left behind.
+                self.assertFalse(window.exists())
                 mw.close.return_value = True
                 self.console.restart_klayout()
             self.launch.assert_called_once_with([sys.executable, "-e", "-u", str(session)], cwd=str(ROOT))
             self.assertTrue(session.is_file())
             self.assertIn("nunca guardados", output.getvalue())
+            saved = json.loads(window.read_text(encoding="utf-8"))
+            self.assertEqual(base64.b64decode(saved["geometry"]), b"geometry")
+            self.assertTrue(saved["maximized"])
+            self.assertFalse(saved["fullscreen"])
+            # The new instance reapplies it once: normal first, then maximized.
+            calls = []
+            mw.restoreGeometry = lambda geometry: calls.append(("geometry", geometry))
+            mw.showNormal = lambda: calls.append("normal")
+            mw.showMaximized = lambda: calls.append("maximized")
+            mw.showFullScreen = lambda: calls.append("fullscreen")
+            self.assertTrue(self.console.restore_restart_window())
+            self.assertEqual(calls, [("geometry", b"geometry"), "normal", "maximized"])
+            self.assertFalse(window.exists())
+            self.assertFalse(self.console.restore_restart_window())
             # Only unsaved layouts: restart without a session.
             self.launch.reset_mock()
             views[:] = [view("")]

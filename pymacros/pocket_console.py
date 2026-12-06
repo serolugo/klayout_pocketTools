@@ -32,6 +32,9 @@ SHELL = "shell"
 PROMPT_COLOR = "#E5A044"
 VERSION = "1.0"
 RESTART_SESSION = "pocket-restart-session.lys"
+# A restored session leaves a maximized window drawn at its normal size, so
+# restart also records the real window placement and reapplies it afterwards.
+RESTART_WINDOW = "pocket-restart-window.json"
 
 RUBY_BOOTSTRAP = r"""
 require 'stringio'
@@ -369,6 +372,11 @@ class PocketConsole:
         self.visibility_check.setSingleShot(True)
         self.visibility_check.timeout = self.sync_console_visibility
         self.dock.visibilityChanged = self.console_visibility_changed
+        # Runs after KLayout restores the restart session (-u) on startup.
+        self.window_restore = pya.QTimer(self.dock)
+        self.window_restore.setSingleShot(True)
+        self.window_restore.timeout = self.restore_restart_window
+        self.window_restore.start(0)
         self.entries[status_tab].setFocus()
 
     def console_visibility_changed(self, visible):
@@ -778,17 +786,20 @@ class PocketConsole:
             arguments.append("-e")
         # Closing destroys the views, so record the session first.
         session = self.save_restart_session()
+        window = self.save_restart_window()
         if session is not None:
             arguments += ["-u", str(session)]
         # QWidget.close() returns False when the user cancels the save dialog.
         if not self.mw.close():
             print("[CANCELADO] KLayout sigue abierto.")
             self.discard_restart_session(session)
+            self.discard_restart_session(window)
             return
         try:
             subprocess.Popen(arguments, cwd=self.cwd)
         except OSError:
             self.discard_restart_session(session)
+            self.discard_restart_session(window)
             self.mw.show()
             raise
 
@@ -807,6 +818,45 @@ class PocketConsole:
             print("[AVISO] No se pudo guardar la sesion; se reinicia sin reabrir: " + str(exc))
             return None
         return path
+
+    def save_restart_window(self):
+        """Record the main window placement and whether it is maximized."""
+        try:
+            path = Path(pya.Application.instance().application_data_path()) / RESTART_WINDOW
+            state = int(qt_value(self.mw, "windowState"))
+            path.write_text(json.dumps({
+                "geometry": base64.b64encode(bytes(qt_value(self.mw, "saveGeometry"))).decode("ascii"),
+                "maximized": bool(state & int(pya.Qt.WindowMaximized)),
+                "fullscreen": bool(state & int(pya.Qt.WindowFullScreen)),
+            }), encoding="utf-8")
+        except Exception as exc:
+            print("[AVISO] No se pudo guardar la posicion de la ventana: " + str(exc))
+            return None
+        return path
+
+    def restore_restart_window(self):
+        """After a restart, reapply the window placement once startup settles."""
+        path = Path(pya.Application.instance().application_data_path()) / RESTART_WINDOW
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        finally:
+            self.discard_restart_session(path)
+        try:
+            self.mw.restoreGeometry(base64.b64decode(data["geometry"]))
+            # The session leaves the window flagged maximized but sized as a
+            # normal window, so showMaximized() alone would do nothing.
+            if data.get("fullscreen") or data.get("maximized"):
+                self.mw.showNormal()
+            if data.get("fullscreen"):
+                self.mw.showFullScreen()
+            elif data.get("maximized"):
+                self.mw.showMaximized()
+        except Exception as exc:
+            print("Pocket Console: no se pudo restaurar la ventana: " + str(exc))
+            return False
+        return True
 
     def discard_restart_session(self, session):
         if session is not None:

@@ -56,7 +56,10 @@ temporal. No modifica la configuración de la instancia principal.
 - `restart` reabre los layouts: guarda una sesión antes de cerrar y la pasa con
   `-u`; se comprobó en KLayout nativo que vuelven archivo, celda y zoom. Si se
   cancela el cierre la sesión se borra; si solo hay layouts sin archivo, reinicia
-  sin sesión.
+  sin sesión. La sesión deja la ventana marcada como maximizada pero con tamaño
+  normal; `restart` guarda la posición real y la vuelve a aplicar (normal y luego
+  maximizada). Probado con `restart` + `y` escritos en la consola: la ventana
+  nueva sale maximizada y con el diseño.
 - Versión de Pocket Console y `grain.xml` coinciden: 1.0.
 - Regresión del gestor: pruebas existentes; hashes SHA-256 de
   `pocket_pdk.py`, `pocket_sky130.py` y `pocket_pdk_remove.py` sin cambios.
