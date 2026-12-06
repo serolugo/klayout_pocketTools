@@ -36,7 +36,7 @@ SHELL = "shell"
 PROMPT_COLOR = "#E5A044"
 # One prompt for both tabs; the tab says whether it is Python or Ruby.
 PROMPT = "klayout>>"
-VERSION = "1.0"
+VERSION = "1.1"
 RESTART_SESSION = "pocket-restart-session.lys"
 # A restored session leaves a maximized window drawn at its normal size, so
 # restart also records the real window placement and reapplies it afterwards.

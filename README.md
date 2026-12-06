@@ -1,4 +1,4 @@
-# Pocket Tools 1.0
+# Pocket Tools 1.1
 
 Themes, consoles, layer search, editing commands and bindkeys for KLayout 0.30.12.
 
@@ -260,7 +260,7 @@ your usual display scaling, plus showing, hiding and restoring the dock in both
 floating and docked positions. These are pending manual checks before tagging,
 not confirmed defects. See the [test report](tests/RELEASE_CHECKS.md).
 
-Package and Pocket Console version: **1.0**. The
+Package and Pocket Console version: **1.1**. The
 [Salt.Mine](https://sami.klayout.org/) listing uses the summary in `grain.xml`.
-Complete the Windows checks before creating the `v1.0` tag.
+Complete the Windows checks before creating the `v1.1` tag.
 [MIT license](LICENSE); PDKs retain their own licenses.

@@ -1,4 +1,4 @@
-# Pocket Tools 1.0 — checks before tagging
+# Pocket Tools 1.1 — checks before tagging
 
 Last run on 5 December 2026 on Windows with KLayout 0.30.13:
 
@@ -120,7 +120,7 @@ temporary `KLAYOUT_HOME`. It does not change the settings of the main instance.
   and the cached PATH lookups.
 - All user-facing text is in English (console, editing commands, bindkeys,
   layer search, settings search and PDK messages); assertions follow it.
-- Pocket Console version and `grain.xml` match: 1.0.
+- Pocket Console version and `grain.xml` match: 1.1.
 - Manager regression: existing tests. Only user-facing messages changed in
   `pocket_pdk.py` and `pocket_sky130.py` (translated to English).
 
@@ -129,7 +129,7 @@ startup test because the installation it expects is not available. The Windows
 junction tests do pass. This does not validate the SKY130 PCells or their
 dependencies; the manager is still experimental.
 
-## Pending in the visible Windows interface before creating v1.0
+## Pending in the visible Windows interface before creating v1.1
 
 - Normal start from Salt: check how the themes and search bars look at the
   usual display scaling.
